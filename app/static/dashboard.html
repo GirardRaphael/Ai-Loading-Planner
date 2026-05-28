@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Dashboard — LoadPlanner Pro</title>
+  <link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body>
+<div class="app-shell" id="app-shell">
+  <!-- sidebar injected by JS -->
+
+  <div class="main-content">
+    <header class="topbar">
+      <div>
+        <div class="topbar-title">Dashboard</div>
+        <div class="topbar-sub">Operations Overview</div>
+      </div>
+      <div class="topbar-actions">
+        <span style="font-size:.82rem;color:var(--text-muted)" id="topbar-user"></span>
+        <a href="/plan-page" class="btn btn-primary btn-sm">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Generate Plans
+        </a>
+      </div>
+    </header>
+
+    <main class="page-content">
+      <!-- KPI Row -->
+      <div class="kpi-grid" id="kpi-grid">
+        <div class="kpi-card teal">
+          <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg></div>
+          <div class="kpi-label">Inventory Rolls</div>
+          <div class="kpi-value" id="kpi-rolls">—</div>
+          <div class="kpi-sub" id="kpi-rolls-sub">Loading...</div>
+        </div>
+        <div class="kpi-card green">
+          <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg></div>
+          <div class="kpi-label">Loads Completed</div>
+          <div class="kpi-value" id="kpi-completed">—</div>
+          <div class="kpi-sub">Total recorded</div>
+        </div>
+        <div class="kpi-card amber">
+          <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg></div>
+          <div class="kpi-label">Plans Ready to Ship</div>
+          <div class="kpi-value" id="kpi-ready">—</div>
+          <div class="kpi-sub">Awaiting operator</div>
+        </div>
+        <div class="kpi-card blue">
+          <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></div>
+          <div class="kpi-label">Active Operators</div>
+          <div class="kpi-value" id="kpi-operators">—</div>
+          <div class="kpi-sub">Registered & active</div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="gap:20px;">
+        <!-- Activity chart -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Loading Activity</div>
+              <div class="card-subtitle">Containers completed — last 30 days</div>
+            </div>
+          </div>
+          <div class="card-body" id="activity-chart" style="min-height:160px;display:flex;align-items:flex-end;gap:3px;padding:16px 16px 8px;">
+            <div class="empty-state" style="width:100%">
+              <div class="empty-state-sub">No recent activity data</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top products -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Top Inventory Products</div>
+              <div class="card-subtitle">By quantity in stock</div>
+            </div>
+          </div>
+          <div class="card-body" id="top-products">
+            <div class="empty-state">
+              <div class="empty-state-sub">Loading...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:20px;" class="grid-2">
+        <!-- Ready to ship -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Ready to Ship</div>
+              <div class="card-subtitle">Generated plans awaiting loading</div>
+            </div>
+            <div class="card-actions">
+              <a href="/plan-page" class="btn btn-sm btn-secondary">Generate More</a>
+            </div>
+          </div>
+          <div id="ready-to-ship-list">
+            <div class="empty-state"><div class="empty-state-sub">Loading...</div></div>
+          </div>
+        </div>
+
+        <!-- Recent completions -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Recent Loads</div>
+              <div class="card-subtitle">Latest completed containers</div>
+            </div>
+            <div class="card-actions">
+              <a href="/history" class="btn btn-sm btn-secondary">View All</a>
+            </div>
+          </div>
+          <div id="recent-loads">
+            <div class="empty-state"><div class="empty-state-sub">Loading...</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Operator Management (admin/dispatcher only) -->
+      <div class="card" style="margin-top:20px" id="operator-mgmt-card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Operators</div>
+            <div class="card-subtitle">Manage floor operators and PINs</div>
+          </div>
+          <div class="card-actions">
+            <button class="btn btn-primary btn-sm" onclick="openAddOperatorModal()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Add Operator
+            </button>
+          </div>
+        </div>
+        <div id="operators-list">
+          <div class="empty-state"><div class="empty-state-sub">Loading...</div></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Add Operator Modal -->
+<div class="modal-backdrop hidden" id="add-operator-modal" onclick="if(event.target===this)Modal.close('add-operator-modal')">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-header">
+      <span class="modal-title">Add Operator</span>
+      <button class="modal-close" onclick="Modal.close('add-operator-modal')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div id="add-op-error" class="alert alert-danger hidden" style="margin-bottom:12px"></div>
+      <div class="form-group">
+        <label class="form-label">Operator Name</label>
+        <input class="form-input" id="new-op-name" type="text" placeholder="e.g. John Doe"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">4-Digit PIN</label>
+        <input class="form-input" id="new-op-pin" type="text" maxlength="4" placeholder="0000" pattern="\d{4}" inputmode="numeric"/>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="Modal.close('add-operator-modal')">Cancel</button>
+      <button class="btn btn-primary" id="add-op-btn" onclick="submitAddOperator()">Add Operator</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+  initPage('dashboard');
+
+  async function loadDashboard() {
+    try {
+      const [summary, ready, loaded, ops] = await Promise.all([
+        API.get('/reports/summary'),
+        API.get('/ready_to_ship?limit=10'),
+        API.get('/loaded_containers?limit=8'),
+        API.get('/operators').catch(() => ({ operators: [] })),
+      ]);
+
+      // KPIs
+      document.getElementById('kpi-rolls').textContent = Fmt.number(summary.inventory?.total_rolls);
+      document.getElementById('kpi-rolls-sub').textContent = `${summary.inventory?.records ?? 0} product line(s)`;
+      document.getElementById('kpi-completed').textContent = Fmt.number(summary.completions);
+      document.getElementById('kpi-ready').textContent = Fmt.number(summary.pending_plans);
+      document.getElementById('kpi-operators').textContent = Fmt.number(summary.active_operators);
+
+      // Activity chart
+      renderActivityChart(summary.recent_loads || []);
+
+      // Top products
+      renderTopProducts(summary.top_products || []);
+
+      // Ready to ship
+      renderReadyToShip(ready.containers || []);
+
+      // Recent loads
+      renderRecentLoads(loaded.containers || []);
+
+      // Operators
+      renderOperators(ops.operators || []);
+
+    } catch (err) {
+      Toast.error('Failed to load dashboard: ' + err.message);
+    }
+  }
+
+  function renderActivityChart(data) {
+    const el = document.getElementById('activity-chart');
+    if (!data.length) return;
+    const max = Math.max(...data.map(d => d.loads), 1);
+    el.innerHTML = data.map(d => {
+      const h = Math.max(6, (d.loads / max) * 120);
+      return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0">
+        <div style="font-size:9px;color:var(--text-muted);font-weight:600">${d.loads}</div>
+        <div style="width:100%;background:var(--primary-light);border-radius:3px 3px 0 0;height:${h}px;opacity:.85;min-width:4px;transition:height .3s"></div>
+        <div style="font-size:8px;color:var(--text-muted);white-space:nowrap;overflow:hidden">${d.day?.slice(5)}</div>
+      </div>`;
+    }).join('');
+  }
+
+  function renderTopProducts(products) {
+    const el = document.getElementById('top-products');
+    if (!products.length) { el.innerHTML = '<div class="empty-state"><div class="empty-state-sub">No inventory data</div></div>'; return; }
+    const max = Math.max(...products.map(p => p.qty), 1);
+    el.innerHTML = products.map(p => {
+      const label = String(p.roll_id||'').split('|')[0].trim() || p.roll_id;
+      return `
+      <div class="stat-row">
+        <div style="flex:1;min-width:0">
+          <div style="font-size:.85rem;font-weight:500;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${p.roll_id}">${label}</div>
+          <div class="progress-bar-wrap" style="margin-top:4px">
+            <div class="progress-bar" style="width:${Math.round(p.qty/max*100)}%"></div>
+          </div>
+        </div>
+        <span class="badge badge-info" style="flex-shrink:0">${p.qty} rolls</span>
+      </div>`;}).join('');
+  }
+
+  function renderReadyToShip(containers) {
+    const el = document.getElementById('ready-to-ship-list');
+    if (!containers.length) {
+      el.innerHTML = `<div class="empty-state">
+        <div class="empty-state-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="26" height="26"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg></div>
+        <div class="empty-state-title">No plans ready</div>
+        <div class="empty-state-sub">Generate plans from the inventory to start loading</div>
+      </div>`;
+      return;
+    }
+    el.innerHTML = '<div style="padding:0">' + containers.slice(0, 6).map(c => `
+      <div style="display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--border)">
+        <div style="flex:1;min-width:0">
+          <div style="font-size:.84rem;font-weight:600">${c.equipment} — Container #${c.planned_container_number}</div>
+          <div style="font-size:.75rem;color:var(--text-muted)">${Fmt.datetime(c.created_at)}</div>
+        </div>
+        <span class="badge badge-warning">Ready</span>
+        <a href="/operator" class="btn btn-sm btn-primary">Load</a>
+        <button class="btn btn-sm btn-danger" onclick="removeReadyPlan(${c.id})" title="Remove plan and release reserved rolls">Remove</button>
+      </div>`).join('') + '</div>';
+  }
+
+  function renderRecentLoads(containers) {
+    const el = document.getElementById('recent-loads');
+    if (!containers.length) {
+      el.innerHTML = '<div class="empty-state"><div class="empty-state-title">No loads yet</div><div class="empty-state-sub">Completed loads will appear here</div></div>';
+      return;
+    }
+    el.innerHTML = '<div>' + containers.map(c => `
+      <div style="display:flex;align-items:center;gap:12px;padding:11px 20px;border-bottom:1px solid var(--border)">
+        <div style="width:36px;height:36px;background:var(--success-bg);border-radius:var(--r);display:flex;align-items:center;justify-content:center;flex-shrink:0">
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--success)" stroke-width="2" width="16" height="16"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:.84rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${c.container_number}</div>
+          <div style="font-size:.75rem;color:var(--text-muted)">${c.operator_name} · ${Fmt.datetime(c.finished_at || c.created_at)}</div>
+        </div>
+        <span class="badge badge-success">Done</span>
+      </div>`).join('') + '</div>';
+  }
+
+  // ── Operator management ────────────────────────────────────────
+  function openAddOperatorModal() {
+    document.getElementById('new-op-name').value = '';
+    document.getElementById('new-op-pin').value = '';
+    document.getElementById('add-op-error').classList.add('hidden');
+    Modal.open('add-operator-modal');
+  }
+
+  async function submitAddOperator() {
+    const name  = document.getElementById('new-op-name').value.trim();
+    const pin   = document.getElementById('new-op-pin').value.trim();
+    const errEl = document.getElementById('add-op-error');
+    errEl.classList.add('hidden');
+    if (!name || !/^\d{4}$/.test(pin)) {
+      errEl.textContent = 'A name and a 4-digit PIN are required.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+    const btn = document.getElementById('add-op-btn');
+    setLoading(btn, true, 'Adding…');
+    try {
+      await API.post('/operators', { operator_name: name, pin });
+      Modal.close('add-operator-modal');
+      Toast.success('Operator added.');
+      const ops = await API.get('/operators').catch(() => ({ operators: [] }));
+      renderOperators(ops.operators || []);
+      document.getElementById('kpi-operators').textContent = Fmt.number((ops.operators || []).filter(o => o.active).length);
+    } catch (err) {
+      errEl.textContent = err.message || 'Failed to add operator.';
+      errEl.classList.remove('hidden');
+    } finally {
+      setLoading(btn, false);
+    }
+  }
+
+  async function deleteOperator(id, name) {
+    if (!confirm(`Remove operator "${name}"?`)) return;
+    try {
+      await API.delete(`/operators/${id}`);
+      Toast.success('Operator removed.');
+      const ops = await API.get('/operators').catch(() => ({ operators: [] }));
+      renderOperators(ops.operators || []);
+      document.getElementById('kpi-operators').textContent = Fmt.number((ops.operators || []).filter(o => o.active).length);
+    } catch (err) {
+      Toast.error(err.message || 'Failed to remove operator.');
+    }
+  }
+
+  function renderOperators(operators) {
+    const el = document.getElementById('operators-list');
+    if (!operators.length) {
+      el.innerHTML = '<div class="empty-state"><div class="empty-state-sub">No operators yet. Add one to get started.</div></div>';
+      return;
+    }
+    el.innerHTML = '<div>' + operators.map(op => `
+      <div style="display:flex;align-items:center;gap:12px;padding:11px 20px;border-bottom:1px solid var(--border)">
+        <div style="width:36px;height:36px;background:var(--primary-pale);border-radius:var(--r);display:flex;align-items:center;justify-content:center;flex-shrink:0">
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2" width="16" height="16"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        </div>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:.84rem;font-weight:600">${op.operator_name}</div>
+          <div style="font-size:.75rem;color:var(--text-muted)">PIN: ••••</div>
+        </div>
+        <span class="badge ${op.active ? 'badge-success' : 'badge-danger'}">${op.active ? 'Active' : 'Inactive'}</span>
+        <button class="btn btn-sm" style="background:var(--danger-bg);color:var(--danger);border:1px solid var(--danger)" onclick="deleteOperator(${op.id}, '${(op.operator_name||'').replace(/'/g,"\\'")}')" >Remove</button>
+      </div>`).join('') + '</div>';
+  }
+
+  async function removeReadyPlan(id) {
+    if (!confirm('Remove this plan and release its reserved rolls back to inventory?')) return;
+    try {
+      await API.delete(`/ready_plans/${id}`);
+      Toast.success('Plan removed. Rolls are now available.');
+      loadDashboard();
+    } catch (err) {
+      Toast.error(err.message || 'Failed to remove plan.');
+    }
+  }
+
+  loadDashboard();
+  // Auto-refresh every 60 seconds
+  setInterval(loadDashboard, 60000);
+</script>
+</body>
+</html>

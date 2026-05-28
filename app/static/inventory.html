@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Inventory — LoadPlanner Pro</title>
+  <link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body>
+<div class="app-shell" id="app-shell">
+  <div class="main-content">
+    <header class="topbar">
+      <div>
+        <div class="topbar-title">Inventory</div>
+        <div class="topbar-sub">Manage roll stock</div>
+      </div>
+      <div class="topbar-actions">
+        <span style="font-size:.82rem;color:var(--text-muted)" id="topbar-user"></span>
+        <button class="btn btn-secondary btn-sm" onclick="openImportModal()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Import XLS
+        </button>
+        <button class="btn btn-primary btn-sm" onclick="openAddModal()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Add Record
+        </button>
+      </div>
+    </header>
+
+    <main class="page-content">
+      <!-- Stats bar -->
+      <div class="kpi-grid" style="grid-template-columns:repeat(5,1fr);margin-bottom:20px;" id="inv-stats">
+        <div class="kpi-card teal"><div class="kpi-label">Total Rolls</div><div class="kpi-value" id="stat-rolls">—</div><div class="kpi-sub" id="stat-records">— records</div></div>
+        <div class="kpi-card green"><div class="kpi-label">Available</div><div class="kpi-value" id="stat-available">—</div><div class="kpi-sub">ready to plan</div></div>
+        <div class="kpi-card amber"><div class="kpi-label">In Plans</div><div class="kpi-value" id="stat-reserved">—</div><div class="kpi-sub">reserved</div></div>
+        <div class="kpi-card amber"><div class="kpi-label">Avg Weight</div><div class="kpi-value" id="stat-avgkg">—</div><div class="kpi-sub">kg/roll</div></div>
+        <div class="kpi-card blue"><div class="kpi-label">Avg Diameter</div><div class="kpi-value" id="stat-avgdiam">—</div><div class="kpi-sub">cm</div></div>
+      </div>
+
+      <!-- Search + table -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Inventory Records</div>
+          <div class="card-actions">
+            <select class="form-select" id="status-filter" onchange="renderTable(_filterRows())" style="width:140px">
+              <option value="">All Status</option>
+              <option value="available">Available</option>
+              <option value="reserved">In Plans</option>
+            </select>
+            <input class="form-input" id="search-input" type="text" placeholder="Search product, lot, order…" style="width:200px" oninput="debounceSearch()"/>
+            <button class="btn btn-secondary btn-sm" onclick="loadInventory()">Refresh</button>
+          </div>
+        </div>
+        <div id="inv-table-wrap">
+          <div class="empty-state">
+            <div class="empty-state-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="26" height="26"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg></div>
+            <div class="empty-state-title">Loading inventory...</div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Import Modal -->
+<div class="modal-backdrop hidden" id="import-modal" onclick="if(event.target===this)Modal.close('import-modal')" >
+  <div class="modal" style="max-width:480px">
+    <div class="modal-header">
+      <span class="modal-title">Import Inventory</span>
+      <button class="modal-close" onclick="Modal.close('import-modal')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="drop-zone" id="xls-drop" onclick="document.getElementById('xls-file').click()">
+        <input type="file" id="xls-file" accept=".xls" style="display:none" onchange="onFileSelected()"/>
+        <div class="drop-zone-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </div>
+        <div class="drop-zone-text">Drop XLS file here or click to browse</div>
+        <div class="drop-zone-hint" id="xls-file-name">Supports .xls format only</div>
+      </div>
+      <div class="form-group" style="margin-top:16px">
+        <label class="form-label">Sheet Name</label>
+        <input class="form-input" id="sheet-name" value="Feuil1"/>
+      </div>
+      <div id="import-status" style="margin-top:8px"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary btn-sm" onclick="Modal.close('import-modal')">Cancel</button>
+      <button class="btn btn-primary btn-sm" id="import-btn" onclick="doImport()">Import</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add/Edit Modal -->
+<div class="modal-backdrop hidden" id="record-modal" onclick="if(event.target===this)Modal.close('record-modal')">
+  <div class="modal" style="max-width:540px">
+    <div class="modal-header">
+      <span class="modal-title" id="record-modal-title">Add Record</span>
+      <button class="modal-close" onclick="Modal.close('record-modal')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="rec-id"/>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Roll ID / Product *</label>
+          <input class="form-input" id="rec-roll-id" placeholder="SCF0002-34.5IN"/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Product Text</label>
+          <input class="form-input" id="rec-product-text" placeholder="SCF0002-28LB-34.5IN"/>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Lot</label>
+          <input class="form-input" id="rec-lot"/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Order No.</label>
+          <input class="form-input" id="rec-order"/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Received Date *</label>
+          <input class="form-input" id="rec-date" type="date"/>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Diameter (cm) *</label>
+          <input class="form-input" id="rec-diam" type="number" step="0.01" min="1"/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Width (cm) *</label>
+          <input class="form-input" id="rec-width" type="number" step="0.01" min="1"/>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Qty Rolls *</label>
+          <input class="form-input" id="rec-qty" type="number" min="1" value="1"/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Weight per Roll (kg) *</label>
+          <input class="form-input" id="rec-weight" type="number" step="0.01" min="1"/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Unit</label>
+          <select class="form-select" id="rec-unit">
+            <option value="kg">kg</option>
+            <option value="lb">lb</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary btn-sm" onclick="Modal.close('record-modal')">Cancel</button>
+      <button class="btn btn-primary btn-sm" id="record-save-btn" onclick="saveRecord()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+  initPage('inventory');
+
+  let _allRows = [];
+  let _searchTimer = null;
+
+  function debounceSearch() {
+    clearTimeout(_searchTimer);
+    _searchTimer = setTimeout(() => renderTable(_filterRows()), 250);
+  }
+
+  function _filterRows() {
+    const q = (document.getElementById('search-input')?.value || '').toLowerCase();
+    const status = document.getElementById('status-filter')?.value || '';
+    return _allRows.filter(r => {
+      const reserved = r.qty_reserved || 0;
+      const available = (r.qty_rolls || 0) - reserved;
+      if (status === 'available' && available <= 0) return false;
+      if (status === 'reserved' && reserved <= 0) return false;
+      if (!q) return true;
+      return (
+        String(r.product_text||r.roll_id||'').toLowerCase().includes(q) ||
+        String(r.lot||'').toLowerCase().includes(q) ||
+        String(r.order_no||'').toLowerCase().includes(q)
+      );
+    });
+  }
+
+  async function loadInventory() {
+    try {
+      const data = await API.get('/inventory_records?limit=2000');
+      const rows = data.rows || [];
+      const s = data.summary || {};
+
+      const totalReserved = rows.reduce((a, r) => a + (r.qty_reserved || 0), 0);
+      const totalAvail    = rows.reduce((a, r) => a + Math.max(0, (r.qty_rolls||0) - (r.qty_reserved||0)), 0);
+
+      document.getElementById('stat-rolls').textContent     = Fmt.number(s.total_rolls);
+      document.getElementById('stat-records').textContent   = `${s.records_count ?? 0} records`;
+      document.getElementById('stat-available').textContent = Fmt.number(totalAvail);
+      document.getElementById('stat-reserved').textContent  = Fmt.number(totalReserved);
+      document.getElementById('stat-avgkg').textContent     = Fmt.number(s.inventory_stats?.avg_weight_kg, 0);
+      document.getElementById('stat-avgdiam').textContent   = Fmt.number(s.dimension_stats_cm?.avg_diameter_cm, 1);
+
+      _allRows = rows;
+      renderTable(rows);
+    } catch (err) {
+      Toast.error('Failed to load inventory: ' + err.message);
+    }
+  }
+
+  function renderTable(rows) {
+    const wrap = document.getElementById('inv-table-wrap');
+    if (!rows.length) {
+      wrap.innerHTML = `<div class="empty-state">
+        <div class="empty-state-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="26" height="26"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg></div>
+        <div class="empty-state-title">No inventory found</div>
+        <div class="empty-state-sub">Import an XLS file or add records manually</div>
+      </div>`;
+      return;
+    }
+
+    wrap.innerHTML = `<div class="table-wrap" style="border-radius:0;border:none">
+      <table>
+        <thead><tr>
+          <th>Status</th><th>Product</th><th>Lot</th><th>Order</th><th>Date In</th>
+          <th>Age</th><th>Total</th><th>Available</th><th>In Plans</th><th>Ø cm</th><th>W cm</th><th>Kg/Roll</th><th>Actions</th>
+        </tr></thead>
+        <tbody id="inv-tbody"></tbody>
+      </table>
+    </div>
+    <div style="padding:10px 16px;font-size:.75rem;color:var(--text-muted);background:var(--surface-2);border-top:1px solid var(--border);border-radius:0 0 var(--r-lg) var(--r-lg)">
+      Showing ${rows.length} record(s)
+    </div>`;
+
+    const tbody = document.getElementById('inv-tbody');
+    tbody.innerHTML = rows.map(r => {
+      const reserved  = r.qty_reserved || 0;
+      const available = Math.max(0, (r.qty_rolls || 0) - reserved);
+      const statusBadge = reserved === 0
+        ? `<span class="badge badge-success">Available</span>`
+        : available === 0
+          ? `<span class="badge badge-danger">In Plans</span>`
+          : `<span class="badge badge-warning">Partial</span>`;
+      return `
+      <tr>
+        <td>${statusBadge}</td>
+        <td style="font-weight:500;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escHtml(r.product_text||r.roll_id)}">${escHtml(r.product_text||r.roll_id||'—')}</td>
+        <td class="mono">${escHtml(r.lot||'—')}</td>
+        <td class="mono">${escHtml(r.order_no||'—')}</td>
+        <td>${escHtml(r.received_date||'—')}</td>
+        <td><span class="badge ${ageBadge(r.age_days)}">${r.age_days ?? '?'}d</span></td>
+        <td><strong>${r.qty_rolls ?? 0}</strong></td>
+        <td style="color:var(--success);font-weight:600">${available}</td>
+        <td style="color:${reserved>0?'var(--warning)':'var(--text-muted)'}">${reserved > 0 ? reserved : '—'}</td>
+        <td>${r.diameter_cm ?? '—'}</td>
+        <td>${r.width_cm ?? '—'}</td>
+        <td>${r.weight_kg_per_roll != null ? Fmt.number(r.weight_kg_per_roll, 1) : '—'}</td>
+        <td>
+          <div class="td-actions">
+            <button class="btn btn-ghost btn-sm" onclick='openEditModal(${JSON.stringify(r)})' title="Edit">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+            </button>
+            <button class="btn btn-danger btn-sm" onclick="deleteRecord(${r.id})" title="Delete">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6m4-6v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+            </button>
+          </div>
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  function ageBadge(days) {
+    if (days === null || days === undefined) return 'badge-neutral';
+    if (days > 60) return 'badge-danger';
+    if (days > 30) return 'badge-warning';
+    return 'badge-success';
+  }
+
+  function escHtml(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+  // ── Import modal ──────────────────────────────────────────────
+  function openImportModal() {
+    document.getElementById('xls-file-name').textContent = 'Supports .xls format only';
+    document.getElementById('import-status').innerHTML = '';
+    Modal.open('import-modal');
+  }
+
+  function onFileSelected() {
+    const f = document.getElementById('xls-file').files[0];
+    document.getElementById('xls-file-name').textContent = f ? f.name : 'Supports .xls format only';
+  }
+
+  // Drag-drop for XLS
+  const dropZone = document.getElementById('xls-drop');
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault(); dropZone.classList.remove('drag-over');
+    const f = e.dataTransfer.files[0];
+    if (f) { document.getElementById('xls-file').files = e.dataTransfer.files; onFileSelected(); }
+  });
+
+  async function doImport() {
+    const fileInput = document.getElementById('xls-file');
+    const f = fileInput.files[0];
+    if (!f) { Toast.warning('Select a .xls file first'); return; }
+    const btn = document.getElementById('import-btn');
+    setLoading(btn, true, 'Importing…');
+    const statusEl = document.getElementById('import-status');
+
+    const form = new FormData();
+    form.append('file', f);
+    form.append('sheet_name', document.getElementById('sheet-name').value || 'Feuil1');
+    try {
+      const data = await API.form('/import_inventory_xls', form);
+      statusEl.innerHTML = `<div class="alert alert-success">Imported ${data.imported_records} record(s) successfully.</div>`;
+      Toast.success(`Imported ${data.imported_records} records`);
+      setTimeout(() => { Modal.close('import-modal'); loadInventory(); }, 1200);
+    } catch (err) {
+      statusEl.innerHTML = `<div class="alert alert-danger">${escHtml(err.message)}</div>`;
+    } finally {
+      setLoading(btn, false);
+    }
+  }
+
+  // ── Add/Edit modal ────────────────────────────────────────────
+  function openAddModal() {
+    document.getElementById('record-modal-title').textContent = 'Add Inventory Record';
+    document.getElementById('rec-id').value = '';
+    document.getElementById('rec-roll-id').value = '';
+    document.getElementById('rec-product-text').value = '';
+    document.getElementById('rec-lot').value = '';
+    document.getElementById('rec-order').value = '';
+    document.getElementById('rec-date').value = new Date().toISOString().split('T')[0];
+    document.getElementById('rec-diam').value = '';
+    document.getElementById('rec-width').value = '';
+    document.getElementById('rec-qty').value = '1';
+    document.getElementById('rec-weight').value = '';
+    document.getElementById('rec-unit').value = 'kg';
+    Modal.open('record-modal');
+  }
+
+  function openEditModal(row) {
+    document.getElementById('record-modal-title').textContent = 'Edit Record';
+    document.getElementById('rec-id').value = row.id || '';
+    document.getElementById('rec-roll-id').value = row.roll_id || '';
+    document.getElementById('rec-product-text').value = row.product_text || '';
+    document.getElementById('rec-lot').value = row.lot || '';
+    document.getElementById('rec-order').value = row.order_no || '';
+    document.getElementById('rec-date').value = row.received_date || '';
+    document.getElementById('rec-diam').value = row.diameter_cm || '';
+    document.getElementById('rec-width').value = row.width_cm || '';
+    document.getElementById('rec-qty').value = row.qty_rolls || 1;
+    document.getElementById('rec-weight').value = row.weight_kg_per_roll != null ? parseFloat(row.weight_kg_per_roll).toFixed(2) : '';
+    document.getElementById('rec-unit').value = (row.weight_unit || 'kg').toLowerCase();
+    Modal.open('record-modal');
+  }
+
+  async function saveRecord() {
+    const id = document.getElementById('rec-id').value;
+    const body = {
+      roll_id: document.getElementById('rec-roll-id').value.trim(),
+      product_text: document.getElementById('rec-product-text').value.trim(),
+      lot: document.getElementById('rec-lot').value.trim(),
+      order_no: document.getElementById('rec-order').value.trim(),
+      received_date: document.getElementById('rec-date').value,
+      diameter_cm: parseFloat(document.getElementById('rec-diam').value),
+      width_cm: parseFloat(document.getElementById('rec-width').value),
+      qty_rolls: parseInt(document.getElementById('rec-qty').value),
+      weight_kg_per_roll: parseFloat(document.getElementById('rec-weight').value),
+      weight_unit: document.getElementById('rec-unit').value,
+    };
+    if (!body.roll_id || !body.received_date || !body.diameter_cm || !body.width_cm || !body.qty_rolls || !body.weight_kg_per_roll) {
+      Toast.error('Please fill in all required fields'); return;
+    }
+    const btn = document.getElementById('record-save-btn');
+    setLoading(btn, true, 'Saving…');
+    try {
+      if (id) {
+        await API.put(`/inventory_records/${id}`, body);
+        Toast.success('Record updated');
+      } else {
+        await API.post('/inventory_records', body);
+        Toast.success('Record added');
+      }
+      Modal.close('record-modal');
+      loadInventory();
+    } catch (err) {
+      Toast.error(err.message);
+    } finally {
+      setLoading(btn, false);
+    }
+  }
+
+  async function deleteRecord(id) {
+    confirmDialog('Delete this inventory record? This action cannot be undone.', async () => {
+      try {
+        await API.delete(`/inventory_records/${id}`);
+        Toast.success('Record deleted');
+        loadInventory();
+      } catch (err) { Toast.error(err.message); }
+    });
+  }
+
+  loadInventory();
+</script>
+</body>
+</html>

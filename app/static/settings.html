@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Settings — LoadPlanner Pro</title>
+  <link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body>
+<div class="app-shell" id="app-shell">
+  <div class="main-content">
+    <header class="topbar">
+      <div>
+        <div class="topbar-title">Settings</div>
+        <div class="topbar-sub">Users, operators & equipment configuration</div>
+      </div>
+      <div class="topbar-actions">
+        <span style="font-size:.82rem;color:var(--text-muted)" id="topbar-user"></span>
+      </div>
+    </header>
+    <main class="page-content">
+
+      <!-- Tab nav -->
+      <div style="display:flex;gap:4px;margin-bottom:20px;border-bottom:1px solid var(--border);padding-bottom:0">
+        <button class="btn btn-ghost" id="tab-users-btn" onclick="switchTab('users')" style="border-radius:var(--r) var(--r) 0 0;border-bottom:2px solid var(--primary)">Users</button>
+        <button class="btn btn-ghost" id="tab-operators-btn" onclick="switchTab('operators')" style="border-radius:var(--r) var(--r) 0 0;border-bottom:2px solid transparent">Operators</button>
+        <button class="btn btn-ghost" id="tab-equipment-btn" onclick="switchTab('equipment')" style="border-radius:var(--r) var(--r) 0 0;border-bottom:2px solid transparent">Equipment</button>
+      </div>
+
+      <!-- Users tab -->
+      <div id="tab-users">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">System Users</div>
+            <div class="card-subtitle">Manage dashboard access accounts</div>
+            <div class="card-actions">
+              <button class="btn btn-primary btn-sm" onclick="openUserModal()">+ Add User</button>
+            </div>
+          </div>
+          <div id="users-wrap">
+            <div class="empty-state"><div class="empty-state-sub">Loading…</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Operators tab -->
+      <div id="tab-operators" style="display:none">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Warehouse Operators</div>
+            <div class="card-subtitle">PIN-authenticated floor operators</div>
+            <div class="card-actions">
+              <button class="btn btn-primary btn-sm" onclick="openOperatorModal()">+ Add Operator</button>
+            </div>
+          </div>
+          <div id="operators-wrap">
+            <div class="empty-state"><div class="empty-state-sub">Loading…</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Equipment tab -->
+      <div id="tab-equipment" style="display:none">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Equipment Profiles</div>
+            <div class="card-subtitle">Container and trailer specifications</div>
+            <div class="card-actions">
+              <button class="btn btn-primary btn-sm" onclick="openEquipModal()">+ Add Equipment</button>
+            </div>
+          </div>
+          <div id="equipment-wrap">
+            <div class="empty-state"><div class="empty-state-sub">Loading…</div></div>
+          </div>
+        </div>
+        <div class="alert alert-info" style="margin-top:12px">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>
+          Built-in equipment profiles (40FT, 53FT, Wagon) cannot be deleted or modified. Add custom profiles for your specific fleet.
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<!-- User modal -->
+<div class="modal-backdrop hidden" id="user-modal">
+  <div class="modal" style="max-width:440px">
+    <div class="modal-header">
+      <span class="modal-title" id="user-modal-title">Add User</span>
+      <button class="modal-close" onclick="Modal.close('user-modal')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="user-id"/>
+      <div class="form-group"><label class="form-label">Username *</label><input class="form-input" id="user-username" placeholder="john.doe"/></div>
+      <div class="form-group"><label class="form-label">Full Name</label><input class="form-input" id="user-fullname" placeholder="John Doe"/></div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Role</label><select class="form-select" id="user-role"><option value="dispatcher">Dispatcher</option><option value="admin">Admin</option><option value="operator">Operator</option></select></div>
+        <div class="form-group"><label class="form-label">Password</label><input class="form-input" id="user-password" type="password" placeholder="Leave blank to keep"/></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary btn-sm" onclick="Modal.close('user-modal')">Cancel</button>
+      <button class="btn btn-primary btn-sm" onclick="saveUser()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Operator modal -->
+<div class="modal-backdrop hidden" id="operator-modal">
+  <div class="modal" style="max-width:380px">
+    <div class="modal-header">
+      <span class="modal-title" id="op-modal-title">Add Operator</span>
+      <button class="modal-close" onclick="Modal.close('operator-modal')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group"><label class="form-label">Operator Name *</label><input class="form-input" id="op-name" placeholder="Jane Smith"/></div>
+      <div class="form-group"><label class="form-label">4-Digit PIN *</label><input class="form-input" id="op-pin" type="text" maxlength="8" placeholder="0012"/></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary btn-sm" onclick="Modal.close('operator-modal')">Cancel</button>
+      <button class="btn btn-primary btn-sm" onclick="saveOperator()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Equipment modal -->
+<div class="modal-backdrop hidden" id="equip-modal">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-header">
+      <span class="modal-title">Add Equipment Profile</span>
+      <button class="modal-close" onclick="Modal.close('equip-modal')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group"><label class="form-label">Name / ID *</label><input class="form-input" id="eq-name" placeholder="48FT_TRAILER"/></div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Length (ft) *</label><input class="form-input" id="eq-length" type="number" step="0.1"/></div>
+        <div class="form-group"><label class="form-label">Width (ft) *</label><input class="form-input" id="eq-width" type="number" step="0.1"/></div>
+        <div class="form-group"><label class="form-label">Height (ft) *</label><input class="form-input" id="eq-height" type="number" step="0.1"/></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Max Payload (kg) *</label><input class="form-input" id="eq-payload" type="number"/></div>
+        <div class="form-group"><label class="form-label">Door Width (ft)</label><input class="form-input" id="eq-door-w" type="number" step="0.1"/></div>
+        <div class="form-group"><label class="form-label">Door Height (ft)</label><input class="form-input" id="eq-door-h" type="number" step="0.1"/></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary btn-sm" onclick="Modal.close('equip-modal')">Cancel</button>
+      <button class="btn btn-primary btn-sm" onclick="saveEquipment()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+  initPage('settings', true);
+
+  const tabs = ['users', 'operators', 'equipment'];
+  function switchTab(tab) {
+    tabs.forEach(t => {
+      document.getElementById(`tab-${t}`).style.display = t===tab ? '' : 'none';
+      const btn = document.getElementById(`tab-${t}-btn`);
+      btn.style.borderBottomColor = t===tab ? 'var(--primary)' : 'transparent';
+      btn.style.color = t===tab ? 'var(--primary)' : '';
+    });
+    if (tab==='users') loadUsers();
+    else if (tab==='operators') loadOperators();
+    else if (tab==='equipment') loadEquipment();
+  }
+
+  // ── Users ────────────────────────────────────────────────────
+  async function loadUsers() {
+    try {
+      const data = await API.get('/users');
+      renderUsers(data.users || []);
+    } catch(err) { Toast.error('Failed: ' + err.message); }
+  }
+
+  function renderUsers(users) {
+    const el = document.getElementById('users-wrap');
+    if (!users.length) { el.innerHTML='<div class="empty-state"><div class="empty-state-sub">No users found</div></div>'; return; }
+    el.innerHTML=`<div class="table-wrap" style="border:none;border-radius:0"><table>
+      <thead><tr><th>Username</th><th>Full Name</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>${users.map(u=>`<tr>
+        <td style="font-weight:600">${escHtml(u.username)}</td>
+        <td>${escHtml(u.full_name||'—')}</td>
+        <td><span class="badge ${u.role==='admin'?'badge-danger':u.role==='dispatcher'?'badge-info':'badge-neutral'}">${u.role}</span></td>
+        <td><span class="badge ${u.active?'badge-success':'badge-warning'}">${u.active?'Active':'Inactive'}</span></td>
+        <td><div class="td-actions">
+          <button class="btn btn-ghost btn-sm" onclick='openUserModal(${JSON.stringify(u)})'>Edit</button>
+          ${u.role!=='admin'?`<button class="btn btn-danger btn-sm" onclick="deleteUser(${u.id})">Delete</button>`:''}
+        </div></td>
+      </tr>`).join('')}</tbody>
+    </table></div>`;
+  }
+
+  function openUserModal(user) {
+    document.getElementById('user-modal-title').textContent = user ? 'Edit User' : 'Add User';
+    document.getElementById('user-id').value = user?.id || '';
+    document.getElementById('user-username').value = user?.username || '';
+    document.getElementById('user-fullname').value = user?.full_name || '';
+    document.getElementById('user-role').value = user?.role || 'dispatcher';
+    document.getElementById('user-password').value = '';
+    document.getElementById('user-username').disabled = !!user;
+    Modal.open('user-modal');
+  }
+
+  async function saveUser() {
+    const id = document.getElementById('user-id').value;
+    const body = {
+      username: document.getElementById('user-username').value.trim(),
+      full_name: document.getElementById('user-fullname').value.trim(),
+      role: document.getElementById('user-role').value,
+      password: document.getElementById('user-password').value || undefined,
+    };
+    try {
+      if (id) await API.put(`/users/${id}`, body);
+      else { body.password = body.password || 'changeme123'; await API.post('/users', body); }
+      Toast.success('User saved'); Modal.close('user-modal'); loadUsers();
+    } catch(err) { Toast.error(err.message); }
+  }
+
+  async function deleteUser(id) {
+    confirmDialog('Delete this user?', async () => {
+      try { await API.delete(`/users/${id}`); Toast.success('Deleted'); loadUsers(); }
+      catch(err) { Toast.error(err.message); }
+    });
+  }
+
+  // ── Operators ─────────────────────────────────────────────────
+  async function loadOperators() {
+    try {
+      const data = await API.get('/operators');
+      renderOperators(data.operators || []);
+    } catch(err) { Toast.error('Failed: ' + err.message); }
+  }
+
+  function renderOperators(ops) {
+    const el = document.getElementById('operators-wrap');
+    if (!ops.length) { el.innerHTML='<div class="empty-state"><div class="empty-state-sub">No operators</div></div>'; return; }
+    el.innerHTML=`<div class="table-wrap" style="border:none;border-radius:0"><table>
+      <thead><tr><th>Name</th><th>PIN</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
+      <tbody>${ops.map(o=>`<tr>
+        <td style="font-weight:600">${escHtml(o.operator_name)}</td>
+        <td class="mono">${'•'.repeat(o.pin?.length||4)}</td>
+        <td><span class="badge ${o.active?'badge-success':'badge-warning'}">${o.active?'Active':'Inactive'}</span></td>
+        <td style="font-size:.8rem;color:var(--text-muted)">${Fmt.date(o.created_at)}</td>
+        <td><div class="td-actions">
+          <button class="btn btn-danger btn-sm" onclick="deleteOperator(${o.id})">Delete</button>
+        </div></td>
+      </tr>`).join('')}</tbody>
+    </table></div>`;
+  }
+
+  function openOperatorModal() {
+    document.getElementById('op-name').value = '';
+    document.getElementById('op-pin').value = '';
+    Modal.open('operator-modal');
+  }
+
+  async function saveOperator() {
+    const body = { operator_name: document.getElementById('op-name').value.trim(), pin: document.getElementById('op-pin').value.trim() };
+    if (!body.operator_name || !body.pin) { Toast.error('Fill all required fields'); return; }
+    try { await API.post('/operators', body); Toast.success('Operator added'); Modal.close('operator-modal'); loadOperators(); }
+    catch(err) { Toast.error(err.message); }
+  }
+
+  async function deleteOperator(id) {
+    confirmDialog('Delete this operator?', async () => {
+      try { await API.delete(`/operators/${id}`); Toast.success('Deleted'); loadOperators(); }
+      catch(err) { Toast.error(err.message); }
+    });
+  }
+
+  // ── Equipment ─────────────────────────────────────────────────
+  async function loadEquipment() {
+    try {
+      const data = await API.get('/equipment_profiles');
+      renderEquipment(data.profiles || []);
+    } catch(err) { Toast.error('Failed: ' + err.message); }
+  }
+
+  function renderEquipment(profiles) {
+    const el = document.getElementById('equipment-wrap');
+    if (!profiles.length) { el.innerHTML='<div class="empty-state"><div class="empty-state-sub">No profiles found</div></div>'; return; }
+    el.innerHTML=`<div class="table-wrap" style="border:none;border-radius:0"><table>
+      <thead><tr><th>Name</th><th>Length</th><th>Width</th><th>Height</th><th>Max Payload</th><th>Type</th><th>Actions</th></tr></thead>
+      <tbody>${profiles.map(p=>`<tr>
+        <td style="font-weight:600">${escHtml(p.name)}</td>
+        <td>${p.internal_length_ft} ft</td>
+        <td>${p.internal_width_ft} ft</td>
+        <td>${p.internal_height_ft} ft</td>
+        <td>${Fmt.kg(p.max_payload_kg)}</td>
+        <td>${p.is_builtin?'<span class="badge badge-info">Built-in</span>':'<span class="badge badge-neutral">Custom</span>'}</td>
+        <td><div class="td-actions">
+          ${!p.is_builtin?`<button class="btn btn-danger btn-sm" onclick="deleteEquip(${p.id})">Delete</button>`:'<span style="color:var(--text-muted);font-size:.78rem">Protected</span>'}
+        </div></td>
+      </tr>`).join('')}</tbody>
+    </table></div>`;
+  }
+
+  function openEquipModal() {
+    ['eq-name','eq-length','eq-width','eq-height','eq-payload','eq-door-w','eq-door-h'].forEach(id=>document.getElementById(id).value='');
+    Modal.open('equip-modal');
+  }
+
+  async function saveEquipment() {
+    const body = {
+      name: document.getElementById('eq-name').value.trim(),
+      internal_length_ft: parseFloat(document.getElementById('eq-length').value),
+      internal_width_ft:  parseFloat(document.getElementById('eq-width').value),
+      internal_height_ft: parseFloat(document.getElementById('eq-height').value),
+      max_payload_kg:     parseInt(document.getElementById('eq-payload').value),
+      door_width_ft:  parseFloat(document.getElementById('eq-door-w').value)||null,
+      door_height_ft: parseFloat(document.getElementById('eq-door-h').value)||null,
+    };
+    if (!body.name || !body.internal_length_ft || !body.max_payload_kg) { Toast.error('Fill required fields'); return; }
+    try { await API.post('/equipment_profiles', body); Toast.success('Equipment added'); Modal.close('equip-modal'); loadEquipment(); }
+    catch(err) { Toast.error(err.message); }
+  }
+
+  async function deleteEquip(id) {
+    confirmDialog('Delete this equipment profile?', async () => {
+      try { await API.delete(`/equipment_profiles/${id}`); Toast.success('Deleted'); loadEquipment(); }
+      catch(err) { Toast.error(err.message); }
+    });
+  }
+
+  function escHtml(s){ return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+  // Load initial tab
+  loadUsers();
+</script>
+</body>
+</html>

@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Operator View — LoadPlanner Pro</title>
+  <link rel="stylesheet" href="/css/style.css"/>
+  <style>
+    body { background:#0f172a; }
+    .op-shell { min-height:100vh; display:flex; flex-direction:column; }
+    .op-header { background:linear-gradient(135deg,#0f766e,#0d6560); padding:16px 20px; display:flex; align-items:center; gap:14px; position:sticky; top:0; z-index:50; }
+    .op-logo { width:36px;height:36px;background:rgba(255,255,255,.15);border-radius:var(--r);display:flex;align-items:center;justify-content:center; }
+    .op-logo svg { width:18px;height:18px;fill:white; }
+    .op-header-text { flex:1; }
+    .op-header-text h1 { font-size:1rem;font-weight:700;color:white; }
+    .op-header-text p  { font-size:.73rem;color:rgba(255,255,255,.6); }
+    .op-main { flex:1;padding:20px;max-width:680px;margin:0 auto;width:100%; }
+    .pin-card { background:var(--surface);border-radius:var(--r-xl);overflow:hidden;box-shadow:var(--shadow-lg); }
+    .pin-card-head { background:linear-gradient(135deg,#1e293b,#0f172a);padding:24px;text-align:center; }
+    .pin-card-head svg { width:40px;height:40px;color:#14b8a6;margin-bottom:12px; }
+    .pin-card-head h2 { font-size:1.1rem;font-weight:700;color:white;margin-bottom:4px; }
+    .pin-card-head p  { font-size:.8rem;color:#94a3b8; }
+    .pin-card-body { padding:24px; }
+    .pin-display { display:flex;gap:8px;justify-content:center;margin-bottom:20px; }
+    .pin-dot { width:16px;height:16px;border-radius:50%;border:2px solid var(--border-strong);transition:all .15s; }
+    .pin-dot.filled { background:var(--primary-light);border-color:var(--primary-light); }
+    .pin-keypad { display:grid;grid-template-columns:repeat(3,1fr);gap:8px; }
+    .pin-key { aspect-ratio:1;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-md);font-size:1.2rem;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .1s;color:var(--text);user-select:none; }
+    .pin-key:active { transform:scale(.93);background:var(--primary-pale);border-color:var(--primary-light); }
+    .pin-key.zero { grid-column:2; }
+    .pin-key.del  { font-size:.9rem;color:var(--danger); }
+    .plan-view { display:none; }
+    .section-card { background:var(--surface);border-radius:var(--r-xl);overflow:hidden;box-shadow:var(--shadow);margin-bottom:16px; }
+    .section-head { padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;background:var(--surface-2); }
+    .section-head h3 { font-size:.9rem;font-weight:600;color:var(--text); }
+    .section-icon { width:30px;height:30px;background:var(--primary-pale);border-radius:var(--r);display:flex;align-items:center;justify-content:center;flex-shrink:0; }
+    .section-icon svg { width:14px;height:14px;color:var(--primary); }
+    .checklist-wrap { padding:12px;display:flex;flex-direction:column;gap:6px; }
+    .container-input { display:flex;gap:8px;padding:14px 18px;border-bottom:1px solid var(--border); }
+    .complete-bar { position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--border);padding:16px 20px;display:flex;gap:10px;align-items:center;box-shadow:0 -4px 12px rgba(0,0,0,.08); }
+    .complete-progress { flex:1; }
+    .complete-label { font-size:.78rem;color:var(--text-muted);margin-bottom:4px; }
+    /* Diagram tabs */
+    .op-diagram-tabs { display:flex;gap:4px;padding:8px 12px;background:var(--surface-2);border-bottom:1px solid var(--border); }
+    .op-d-tab { padding:4px 12px;border-radius:var(--r);font-size:.78rem;font-weight:500;border:none;cursor:pointer;background:transparent;color:var(--text-muted);transition:all var(--t); }
+    .op-d-tab.on { background:var(--surface);color:var(--text);box-shadow:var(--shadow-sm); }
+    .op-svg-area { padding:10px;overflow-x:auto;background:var(--surface); }
+    .op-svg-area svg { width:100%;max-height:200px; }
+    .op-legend { padding:6px 10px;display:flex;flex-wrap:wrap;gap:6px;background:var(--surface-2);border-top:1px solid var(--border);font-size:.72rem; }
+    /* Admin notes banner */
+    .admin-note-bar { display:flex;gap:10px;align-items:flex-start;padding:10px 14px;background:#fef9c3;border:1px solid #fbbf24;border-radius:var(--r);margin-bottom:10px;font-size:.8rem;color:#92400e; }
+    /* Numbered pick list item */
+    .pick-num { width:22px;height:22px;border-radius:50%;background:var(--surface-2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:.68rem;font-weight:700;color:var(--text-muted);flex-shrink:0; }
+    /* Container lookup screen */
+    .lookup-card { background:var(--surface);border-radius:var(--r-xl);overflow:hidden;box-shadow:var(--shadow-lg); }
+    .lookup-head  { background:linear-gradient(135deg,#1e293b,#0f172a);padding:20px 24px;text-align:center;color:white; }
+    .lookup-head h2 { font-size:1.05rem;font-weight:700;margin-bottom:4px; }
+    .lookup-head p  { font-size:.8rem;color:#94a3b8; }
+    .lookup-body  { padding:20px 24px; }
+    .lookup-search { display:flex;gap:8px;margin-bottom:16px; }
+    .lookup-search .form-input { flex:1;margin:0; }
+    .ready-list { display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto; }
+    .ready-item { display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid var(--border);border-radius:var(--r);cursor:pointer;transition:all var(--t);background:var(--surface-2); }
+    .ready-item:hover,.ready-item.selected { border-color:var(--primary-light);background:var(--primary-pale); }
+    .ready-item-icon { width:32px;height:32px;background:var(--primary-pale);border-radius:var(--r);display:flex;align-items:center;justify-content:center;flex-shrink:0; }
+    .ready-item-icon svg { width:14px;height:14px;color:var(--primary); }
+    .ready-item-body { flex:1;min-width:0; }
+    .ready-item-num { font-weight:700;font-size:.9rem;color:var(--text); }
+    .ready-item-sub { font-size:.73rem;color:var(--text-muted);margin-top:1px; }
+    @media(max-width:480px) { .op-main { padding:12px; } .pin-keypad { gap:6px; } }
+  </style>
+</head>
+<body>
+<div class="op-shell">
+  <header class="op-header">
+    <div class="op-logo">
+      <svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+    </div>
+    <div class="op-header-text">
+      <h1>Operator Station</h1>
+      <p id="op-header-sub">Authenticate to begin loading</p>
+    </div>
+    <a href="/dashboard" class="btn btn-ghost btn-sm" style="color:rgba(255,255,255,.7)">Dashboard</a>
+  </header>
+
+  <main class="op-main">
+    <!-- PIN Screen -->
+    <div id="pin-screen">
+      <div class="pin-card">
+        <div class="pin-card-head">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <h2>Operator Sign-In</h2>
+          <p>Enter your 4-digit PIN to continue</p>
+        </div>
+        <div class="pin-card-body">
+          <div class="pin-display">
+            <div class="pin-dot" id="dot-0"></div>
+            <div class="pin-dot" id="dot-1"></div>
+            <div class="pin-dot" id="dot-2"></div>
+            <div class="pin-dot" id="dot-3"></div>
+          </div>
+          <div id="pin-error" style="text-align:center;color:var(--danger);font-size:.82rem;margin-bottom:10px;display:none">Incorrect PIN. Try again.</div>
+          <div class="pin-keypad">
+            <button class="pin-key" onclick="pinKey('1')">1</button><button class="pin-key" onclick="pinKey('2')">2</button><button class="pin-key" onclick="pinKey('3')">3</button>
+            <button class="pin-key" onclick="pinKey('4')">4</button><button class="pin-key" onclick="pinKey('5')">5</button><button class="pin-key" onclick="pinKey('6')">6</button>
+            <button class="pin-key" onclick="pinKey('7')">7</button><button class="pin-key" onclick="pinKey('8')">8</button><button class="pin-key" onclick="pinKey('9')">9</button>
+            <button class="pin-key del" onclick="pinDel()">⌫</button>
+            <button class="pin-key zero" onclick="pinKey('0')">0</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Container Lookup Screen -->
+    <div id="container-screen" style="display:none">
+      <div class="lookup-card">
+        <div class="lookup-head">
+          <div style="width:40px;height:40px;background:rgba(255,255,255,.12);border-radius:var(--r-lg);display:flex;align-items:center;justify-content:center;margin:0 auto 12px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" width="20" height="20"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+          </div>
+          <h2 id="lookup-operator-name">Select Container</h2>
+          <p>Enter your container number or select from the list below</p>
+        </div>
+        <div class="lookup-body">
+          <div id="lookup-error" style="color:var(--danger);font-size:.82rem;text-align:center;margin-bottom:10px;display:none">Container not found or already loaded.</div>
+          <div class="lookup-search">
+            <input class="form-input" id="lookup-input" type="text"
+                   placeholder="Container number (e.g. MSCU-001)"
+                   list="lookup-datalist"
+                   onkeydown="if(event.key==='Enter')loadByInput()"/>
+            <datalist id="lookup-datalist"></datalist>
+            <button class="btn btn-primary" onclick="loadByInput()" id="lookup-btn">Load Plan</button>
+          </div>
+          <div style="font-size:.75rem;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px">Available Containers</div>
+          <div class="ready-list" id="ready-list">
+            <div style="padding:20px;text-align:center;color:var(--text-muted);font-size:.84rem">Loading…</div>
+          </div>
+        </div>
+        <div style="padding:12px 24px;border-top:1px solid var(--border);text-align:center">
+          <button class="btn btn-ghost btn-sm" onclick="signOut()" style="color:var(--text-muted)">Sign Out</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Plan View -->
+    <div id="plan-view" class="plan-view">
+      <div style="background:var(--success-bg);border:1px solid #6ee7b7;border-radius:var(--r-lg);padding:12px 16px;margin-bottom:14px;display:flex;align-items:center;gap:10px">
+        <div style="width:32px;height:32px;background:var(--success);border-radius:50%;display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:.85rem" id="op-avatar">?</div>
+        <div>
+          <div style="font-weight:600;font-size:.9rem;color:var(--success-text)" id="op-name-display">Operator</div>
+          <div style="font-size:.73rem;color:var(--success)" id="op-time">Loading started…</div>
+        </div>
+        <button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="signOut()">Sign Out</button>
+      </div>
+
+      <!-- Admin notes (shown if present) -->
+      <div class="admin-note-bar" id="admin-notes-bar" style="display:none">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" style="flex-shrink:0;margin-top:1px"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>
+        <div><strong>Admin Notes:</strong> <span id="admin-notes-text"></span></div>
+      </div>
+
+      <!-- Container Number -->
+      <div class="section-card">
+        <div class="section-head">
+          <div class="section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg></div>
+          <h3 id="container-num-label">Container</h3>
+        </div>
+        <div class="container-input">
+          <input class="form-input" id="container-num" placeholder="e.g. MSCU-001" style="flex:1"/>
+        </div>
+      </div>
+
+      <!-- Loading Diagram -->
+      <div class="section-card" id="diagram-card" style="display:none">
+        <div class="section-head" style="cursor:pointer" onclick="toggleDiagram()">
+          <div class="section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></div>
+          <h3>Loading Diagram</h3>
+          <svg id="diag-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" style="margin-left:auto;transition:transform .2s"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+        <div id="diag-body">
+          <div class="op-diagram-tabs">
+            <button class="op-d-tab on" id="op-tab-top" onclick="switchOpTab('top')">Top View</button>
+            <button class="op-d-tab" id="op-tab-side" onclick="switchOpTab('side')">Side Elevation</button>
+          </div>
+          <div class="op-svg-area" id="op-view-top">
+            <svg id="op-svg-top" viewBox="0 0 900 200" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+          <div class="op-svg-area" id="op-view-side" style="display:none">
+            <svg id="op-svg-side" viewBox="0 0 900 180" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+          <div class="op-legend" id="op-legend"></div>
+        </div>
+      </div>
+
+      <!-- Numbered Roll Pick List -->
+      <div class="section-card">
+        <div class="section-head">
+          <div class="section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div>
+          <h3>Roll Pick List — Load in Order</h3>
+          <div style="margin-left:auto;font-size:.78rem;color:var(--text-muted)" id="check-counter">0 / 0</div>
+        </div>
+        <div class="checklist-wrap" id="checklist"></div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-head" style="cursor:pointer" onclick="toggleSheet()">
+          <div class="section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
+          <h3>Loading Sheet</h3>
+          <svg id="sheet-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" style="margin-left:auto;transition:transform .2s"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+        <div id="sheet-body" style="display:none">
+          <pre style="padding:14px 18px;white-space:pre-wrap;font-family:'Cascadia Mono',monospace;font-size:.75rem;line-height:1.45;max-height:400px;overflow-y:auto;background:var(--surface)" id="sheet-text"></pre>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div class="complete-bar" id="complete-bar" style="display:none">
+    <div class="complete-progress">
+      <div class="complete-label" id="progress-label">Pick all rolls to complete</div>
+      <div class="progress-bar-wrap"><div class="progress-bar" id="progress-fill" style="width:0%"></div></div>
+    </div>
+    <button class="btn btn-accent" id="finish-btn" onclick="finishLoading()" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg>
+      Finish Load
+    </button>
+  </div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+  let _pin = '', _operator = null, _plan = null;
+  let _checkedItems = new Set(), _startedAt = null;
+  let _readyPlans = [];
+
+  function pinKey(d) {
+    if (_pin.length >= 4) return;
+    _pin += d; updateDots();
+    if (_pin.length === 4) setTimeout(verifyPin, 120);
+  }
+  function pinDel() { _pin = _pin.slice(0,-1); updateDots(); document.getElementById('pin-error').style.display='none'; }
+  function updateDots() { for(let i=0;i<4;i++) document.getElementById(`dot-${i}`)?.classList.toggle('filled',i<_pin.length); }
+
+  async function verifyPin() {
+    try {
+      const data = await API.post('/operator_by_pin', { pin: _pin });
+      _operator = data.operator; _startedAt = new Date().toISOString();
+      showContainerScreen();
+    } catch {
+      document.getElementById('pin-error').style.display='block';
+      _pin=''; updateDots();
+    }
+  }
+
+  // ── Container lookup screen ────────────────────────────────────
+  async function showContainerScreen() {
+    const name = _operator?.operator_name || 'Operator';
+    document.getElementById('lookup-operator-name').textContent = `Welcome, ${name}`;
+    document.getElementById('op-header-sub').textContent = `${name} — Select container`;
+    document.getElementById('pin-screen').style.display = 'none';
+    document.getElementById('container-screen').style.display = 'block';
+    document.getElementById('complete-bar').style.display = 'none';
+    document.getElementById('lookup-error').style.display = 'none';
+    document.getElementById('lookup-input').value = '';
+    setTimeout(() => document.getElementById('lookup-input').focus(), 80);
+    await fetchReadyPlans();
+  }
+
+  async function fetchReadyPlans() {
+    const listEl = document.getElementById('ready-list');
+    try {
+      const data = await API.get('/ready_to_ship?limit=50');
+      _readyPlans = data.containers || [];
+
+      // Populate datalist
+      const dl = document.getElementById('lookup-datalist');
+      dl.innerHTML = '';
+      _readyPlans.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = String(p.planned_container_number || p.id);
+        dl.appendChild(opt);
+      });
+
+      if (!_readyPlans.length) {
+        listEl.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:.84rem">No containers ready to load.<br>Generate plans from the admin dashboard first.</div>';
+        return;
+      }
+      listEl.innerHTML = _readyPlans.map(p => `
+        <div class="ready-item" onclick="selectReadyPlan(${p.id})" id="ri-${p.id}">
+          <div class="ready-item-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+          </div>
+          <div class="ready-item-body">
+            <div class="ready-item-num">${escHtml(String(p.planned_container_number || p.id))}</div>
+            <div class="ready-item-sub">${escHtml(p.equipment)} · ${Fmt.datetime(p.created_at)}</div>
+          </div>
+          <span class="badge badge-warning">Ready</span>
+        </div>`).join('');
+    } catch (err) {
+      listEl.innerHTML = `<div style="padding:20px;text-align:center;color:var(--danger);font-size:.84rem">Failed to load containers: ${escHtml(err.message)}</div>`;
+    }
+  }
+
+  async function loadByInput() {
+    const input = document.getElementById('lookup-input').value.trim();
+    if (!input) { document.getElementById('lookup-input').focus(); return; }
+
+    // Try matching by planned_container_number first
+    const match = _readyPlans.find(p =>
+      String(p.planned_container_number || '').toLowerCase() === input.toLowerCase() ||
+      String(p.id) === input
+    );
+
+    if (match) {
+      await selectReadyPlan(match.id);
+    } else {
+      document.getElementById('lookup-error').style.display = 'block';
+    }
+  }
+
+  async function selectReadyPlan(planId) {
+    document.getElementById('lookup-error').style.display = 'none';
+    // Highlight selected
+    document.querySelectorAll('.ready-item').forEach(el => el.classList.remove('selected'));
+    document.getElementById(`ri-${planId}`)?.classList.add('selected');
+
+    const btn = document.getElementById('lookup-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Loading…'; }
+    try {
+      const data = await API.get(`/ready_plans/${planId}`);
+      _plan = {
+        ready_plan_id: data.id,
+        equipment: data.equipment,
+        container_number: data.planned_container_number,
+        required_products: data.required_products || [],
+        loading_sheet: data.loading_sheet || '',
+        placed_rolls: data.placed_rolls || [],
+        equipment_dimensions: data.equipment_dimensions || {},
+      };
+      loadPlanView();
+    } catch (err) {
+      document.getElementById('lookup-error').textContent = `Error: ${err.message}`;
+      document.getElementById('lookup-error').style.display = 'block';
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Load Plan'; }
+    }
+  }
+
+  function loadPlanView() {
+    const name = _operator?.operator_name || 'Operator';
+    document.getElementById('op-avatar').textContent = name.charAt(0).toUpperCase();
+    document.getElementById('op-name-display').textContent = name;
+    document.getElementById('op-time').textContent = 'Started ' + new Date().toLocaleTimeString();
+    document.getElementById('op-header-sub').textContent = `${name} — Active session`;
+    document.getElementById('pin-screen').style.display = 'none';
+    document.getElementById('container-screen').style.display = 'none';
+    document.getElementById('plan-view').style.display = 'block';
+    document.getElementById('complete-bar').style.display = 'flex';
+    _checkedItems.clear();
+
+    // Container number
+    const cnum = _plan?.container_number || '';
+    if (cnum) {
+      document.getElementById('container-num').value = cnum;
+      document.getElementById('container-num-label').textContent = `Container: ${cnum}`;
+    }
+
+    // Admin notes
+    const notesBar = document.getElementById('admin-notes-bar');
+    const adminNotes = _plan?.admin_notes || '';
+    if (adminNotes) {
+      document.getElementById('admin-notes-text').textContent = adminNotes;
+      notesBar.style.display = 'flex';
+    } else {
+      notesBar.style.display = 'none';
+    }
+
+    // Diagram
+    const diagCard = document.getElementById('diagram-card');
+    if (_plan?.placed_rolls?.length && _plan.equipment_dimensions) {
+      try {
+        Diagram.reset();
+        Diagram.renderTopDown(_plan.placed_rolls, _plan.equipment_dimensions, document.getElementById('op-svg-top'));
+        Diagram.renderSideElevation(_plan.placed_rolls, _plan.equipment_dimensions, document.getElementById('op-svg-side'));
+        Diagram.buildLegend(_plan.placed_rolls, document.getElementById('op-legend'));
+        diagCard.style.display = '';
+        // Reset to top view tab
+        document.getElementById('op-view-top').style.display = '';
+        document.getElementById('op-view-side').style.display = 'none';
+        document.getElementById('op-tab-top').classList.add('on');
+        document.getElementById('op-tab-side').classList.remove('on');
+      } catch(e) { diagCard.style.display = 'none'; }
+    } else {
+      diagCard.style.display = 'none';
+    }
+
+    // Pick list
+    if (_plan?.placed_rolls?.length) {
+      renderPickList(_plan.placed_rolls);
+    } else {
+      renderPickList([]);
+    }
+
+    document.getElementById('sheet-text').textContent = _plan?.loading_sheet || '(no sheet)';
+  }
+
+  function switchOpTab(tab) {
+    document.getElementById('op-view-top').style.display = tab === 'top' ? '' : 'none';
+    document.getElementById('op-view-side').style.display = tab === 'side' ? '' : 'none';
+    document.getElementById('op-tab-top').classList.toggle('on', tab === 'top');
+    document.getElementById('op-tab-side').classList.toggle('on', tab === 'side');
+  }
+
+  function toggleDiagram() {
+    const body = document.getElementById('diag-body');
+    const chev = document.getElementById('diag-chevron');
+    const open = body.style.display !== 'none';
+    body.style.display = open ? 'none' : '';
+    chev.style.transform = open ? 'rotate(-90deg)' : '';
+  }
+
+  let _pickListTotal = 0;
+
+  function renderPickList(placedRolls) {
+    const el = document.getElementById('checklist');
+    if (!placedRolls || !placedRolls.length) {
+      el.innerHTML = '<div style="padding:16px;text-align:center;color:var(--text-muted);font-size:.84rem">No roll placement data. Generate and confirm a plan first.</div>';
+      updateProgress(0, 0);
+      _pickListTotal = 0;
+      return;
+    }
+    const laneOrder = {L:0, C:1, R:2};
+    const sorted = [...placedRolls].sort((a, b) => {
+      if (a.row !== b.row) return a.row - b.row;
+      const la = laneOrder[a.lane] ?? 9, lb = laneOrder[b.lane] ?? 9;
+      if (la !== lb) return la - lb;
+      return (a.level||1) - (b.level||1);
+    });
+    _pickListTotal = sorted.length;
+    el.innerHTML = sorted.map((r, i) => {
+      const num = i + 1;
+      const baseId = String(r.roll_id||'').split('|')[0].trim();
+      const levelLabel = (r.level||1) > 1 ? `Level ${r.level} (stacked)` : 'Floor';
+      const laneLabel = r.lane === 'L' ? 'Left' : r.lane === 'C' ? 'Center' : r.lane === 'R' ? 'Right' : r.lane;
+      return `
+      <div class="checklist-item" id="chk-${i}" onclick="toggleCheck(${i})">
+        <div class="pick-num">${num}</div>
+        <div class="checklist-checkbox">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg>
+        </div>
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:600;font-size:.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escHtml(r.roll_id||'')}">${escHtml(baseId)}</div>
+          <div style="font-size:.72rem;color:var(--text-muted)">Row ${r.row} · ${laneLabel} · ${levelLabel} · Ø${r.diameter_cm}cm · ${r.width_cm}cm wide · ${r.weight_kg}kg</div>
+        </div>
+        <span class="badge badge-neutral" id="chk-badge-${i}">Place</span>
+      </div>`;
+    }).join('');
+    updateProgress(0, _pickListTotal);
+  }
+
+  function toggleCheck(idx) {
+    const el = document.getElementById(`chk-${idx}`);
+    const badge = document.getElementById(`chk-badge-${idx}`);
+    if (_checkedItems.has(idx)) {
+      _checkedItems.delete(idx);
+      el.classList.remove('checked');
+      badge.className = 'badge badge-neutral';
+      badge.textContent = 'Place';
+    } else {
+      _checkedItems.add(idx);
+      el.classList.add('checked');
+      badge.className = 'badge badge-success';
+      badge.textContent = 'Placed ✓';
+    }
+    updateProgress(_checkedItems.size, _pickListTotal);
+  }
+
+  function updateProgress(checked, total) {
+    const pct = total > 0 ? Math.round(checked / total * 100) : 0;
+    document.getElementById('progress-fill').style.width = pct + '%';
+    document.getElementById('check-counter').textContent = `${checked} / ${total}`;
+    document.getElementById('progress-label').textContent =
+      checked >= total && total > 0 ? 'All rolls placed — ready to complete!' : `${total - checked} roll(s) remaining`;
+    document.getElementById('finish-btn').disabled = checked < total || total === 0;
+  }
+
+  function toggleSheet() {
+    const b=document.getElementById('sheet-body'), c=document.getElementById('sheet-chevron');
+    const open=b.style.display!=='none';
+    b.style.display=open?'none':'block'; c.style.transform=open?'':'rotate(180deg)';
+  }
+
+  async function finishLoading() {
+    const containerNum = document.getElementById('container-num').value.trim();
+    if (!containerNum) { Toast.warning('Enter a container number'); document.getElementById('container-num').focus(); return; }
+    if (!_plan || !_operator) { Toast.error('No active plan'); return; }
+    const btn = document.getElementById('finish-btn');
+    setLoading(btn, true, 'Completing…');
+    try {
+      await API.post('/complete_loading', {
+        container_number: containerNum, operator_name: _operator.operator_name,
+        operator_pin: _operator.pin, started_at: _startedAt, finished_at: new Date().toISOString(),
+        required_products: _plan.required_products || [], loading_sheet: _plan.loading_sheet || '',
+        equipment: _plan.equipment || '', ready_plan_id: _plan.ready_plan_id || null,
+        placed_rolls: _plan.placed_rolls || [], equipment_dimensions: _plan.equipment_dimensions || {},
+      });
+      Toast.success('Load completed!');
+      localStorage.removeItem('active_loading_plan');
+      document.getElementById('plan-view').innerHTML=`
+        <div style="text-align:center;padding:48px 24px">
+          <div style="width:64px;height:64px;background:var(--success-bg);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 16px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="var(--success)" stroke-width="2.5" width="32" height="32"><polyline points="20 6 9 17 4 12"/></svg>
+          </div>
+          <div style="font-size:1.3rem;font-weight:700;color:var(--text);margin-bottom:8px">Load Complete!</div>
+          <div style="font-size:.9rem;color:var(--text-muted);margin-bottom:24px">Container <strong>${escHtml(containerNum)}</strong> logged and inventory updated.</div>
+          <div style="display:flex;gap:10px;justify-content:center">
+            <button class="btn btn-secondary" onclick="location.reload()">New Load</button>
+            <a href="/dashboard" class="btn btn-primary">Dashboard</a>
+          </div>
+        </div>`;
+      document.getElementById('complete-bar').style.display='none';
+    } catch(err) { Toast.error('Failed: '+err.message); setLoading(btn,false); }
+  }
+
+  function signOut() {
+    _pin=''; _operator=null; _plan=null; _readyPlans=[]; _checkedItems.clear(); _startedAt=null; updateDots();
+    document.getElementById('pin-error').style.display='none';
+    document.getElementById('pin-screen').style.display='block';
+    document.getElementById('container-screen').style.display='none';
+    document.getElementById('plan-view').style.display='none';
+    document.getElementById('complete-bar').style.display='none';
+    document.getElementById('op-header-sub').textContent='Authenticate to begin loading';
+  }
+
+  function escHtml(s){ return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+  // Auto-login if redirected from the login portal after PIN entry
+  (function tryAutoLogin() {
+    const stored = localStorage.getItem('active_operator');
+    if (!stored) return;
+    try {
+      _operator = JSON.parse(stored);
+      _startedAt = new Date().toISOString();
+      localStorage.removeItem('active_operator');
+      showContainerScreen();
+    } catch { localStorage.removeItem('active_operator'); }
+  })();
+
+  document.addEventListener('keydown', e => {
+    if(document.getElementById('pin-screen').style.display==='none') return;
+    if(e.key>='0'&&e.key<='9') pinKey(e.key);
+    else if(e.key==='Backspace') pinDel();
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>LoadPlanner Pro</title>
+  <link rel="stylesheet" href="/css/style.css"/>
+  <style>
+    body { background:var(--sidebar-bg); display:flex; align-items:center; justify-content:center; min-height:100vh; }
+    .portal-wrap { width:100%; max-width:480px; padding:20px; }
+
+    /* Brand header */
+    .brand-header { text-align:center; margin-bottom:28px; }
+    .brand-logo { display:inline-flex; align-items:center; gap:12px; margin-bottom:10px; }
+    .brand-icon { width:48px;height:48px;background:var(--primary);border-radius:var(--r-lg);display:flex;align-items:center;justify-content:center; }
+    .brand-icon svg { width:24px;height:24px;fill:white; }
+    .brand-name { font-size:1.4rem;font-weight:700;color:white;letter-spacing:-.01em; }
+    .brand-sub  { font-size:.72rem;color:rgba(148,163,184,.6);text-transform:uppercase;letter-spacing:.1em;font-weight:500; }
+    .brand-tagline { font-size:.82rem;color:rgba(148,163,184,.5);margin-top:4px; }
+
+    /* Portal card */
+    .portal-card { background:var(--surface);border-radius:var(--r-xl);box-shadow:var(--shadow-lg);overflow:hidden; }
+
+    /* Mode selector */
+    .mode-tabs { display:grid;grid-template-columns:1fr 1fr;gap:0;border-bottom:1px solid var(--border); }
+    .mode-tab  { padding:16px 12px;text-align:center;cursor:pointer;border:none;background:transparent;transition:all var(--t);color:var(--text-muted);font-size:.88rem;font-weight:500; }
+    .mode-tab.active { color:var(--primary);background:var(--primary-pale);border-bottom:2px solid var(--primary);margin-bottom:-1px; }
+    .mode-tab-icon { width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 6px;transition:all var(--t); }
+    .mode-tab.active .mode-tab-icon { background:var(--primary);color:white; }
+    .mode-tab:not(.active) .mode-tab-icon { background:var(--surface-2); }
+
+    /* Panels */
+    .panel { padding:28px 32px 32px; display:none; }
+    .panel.active { display:block; }
+    .panel-title { font-size:1rem;font-weight:700;color:var(--text);margin-bottom:4px; }
+    .panel-sub   { font-size:.82rem;color:var(--text-muted);margin-bottom:22px; }
+
+    /* PIN keypad (operator) */
+    .pin-display { display:flex;gap:10px;justify-content:center;margin-bottom:20px; }
+    .pin-dot { width:14px;height:14px;border-radius:50%;border:2px solid var(--border-strong);transition:all .15s; }
+    .pin-dot.filled { background:var(--primary);border-color:var(--primary); }
+    .pin-keypad { display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:240px;margin:0 auto; }
+    .pin-key { aspect-ratio:1;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-md);font-size:1.2rem;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .1s;color:var(--text);user-select:none; }
+    .pin-key:active,.pin-key:hover { background:var(--primary-pale);border-color:var(--primary-light); }
+    .pin-key.zero { grid-column:2; }
+    .pin-key.del  { font-size:.9rem;color:var(--danger); }
+
+    .btn-full { width:100%;justify-content:center;padding:11px;font-size:.92rem; }
+    .portal-footer { padding:14px 32px;background:var(--surface-2);border-top:1px solid var(--border);text-align:center;font-size:.73rem;color:var(--text-muted); }
+  </style>
+</head>
+<body>
+<div class="portal-wrap">
+  <!-- Brand -->
+  <div class="brand-header">
+    <div class="brand-logo">
+      <div class="brand-icon">
+        <svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+      </div>
+      <div>
+        <div class="brand-name">LoadPlanner Pro</div>
+        <div class="brand-sub">Loading Intelligence</div>
+      </div>
+    </div>
+    <div class="brand-tagline">Optimize every load. Ship with confidence.</div>
+  </div>
+
+  <div class="portal-card">
+    <!-- Mode tabs -->
+    <div class="mode-tabs">
+      <button class="mode-tab active" id="tab-admin" onclick="switchMode('admin')">
+        <div class="mode-tab-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        </div>
+        Admin / Dispatcher
+      </button>
+      <button class="mode-tab" id="tab-operator" onclick="switchMode('operator')">
+        <div class="mode-tab-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        </div>
+        Operator Station
+      </button>
+    </div>
+
+    <!-- Admin panel -->
+    <div class="panel active" id="panel-admin">
+      <div class="panel-title">Admin Sign In</div>
+      <div class="panel-sub">Enter your credentials to access the management console</div>
+
+      <div class="alert alert-danger error-box hidden" id="admin-error" style="margin-bottom:16px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>
+        <span id="admin-error-msg">Invalid credentials.</span>
+      </div>
+
+      <form onsubmit="handleAdminLogin(event)">
+        <div class="form-group">
+          <label class="form-label">Username</label>
+          <input class="form-input" id="admin-username" type="text" placeholder="admin" autocomplete="username" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password</label>
+          <input class="form-input" id="admin-password" type="password" placeholder="••••••••" autocomplete="current-password" required/>
+        </div>
+        <button type="submit" class="btn btn-primary btn-full" id="admin-login-btn">Sign In to Dashboard</button>
+      </form>
+    </div>
+
+    <!-- Operator panel -->
+    <div class="panel" id="panel-operator">
+      <div class="panel-title" style="text-align:center">Operator Sign In</div>
+      <div class="panel-sub" style="text-align:center">Enter your 4-digit PIN to access the loading station</div>
+
+      <div class="pin-display">
+        <div class="pin-dot" id="pdot-0"></div>
+        <div class="pin-dot" id="pdot-1"></div>
+        <div class="pin-dot" id="pdot-2"></div>
+        <div class="pin-dot" id="pdot-3"></div>
+      </div>
+      <div id="op-pin-error" style="text-align:center;color:var(--danger);font-size:.82rem;margin-bottom:10px;display:none">Incorrect PIN. Try again.</div>
+
+      <div class="pin-keypad">
+        <button type="button" class="pin-key" onclick="pinKey('1')">1</button>
+        <button type="button" class="pin-key" onclick="pinKey('2')">2</button>
+        <button type="button" class="pin-key" onclick="pinKey('3')">3</button>
+        <button type="button" class="pin-key" onclick="pinKey('4')">4</button>
+        <button type="button" class="pin-key" onclick="pinKey('5')">5</button>
+        <button type="button" class="pin-key" onclick="pinKey('6')">6</button>
+        <button type="button" class="pin-key" onclick="pinKey('7')">7</button>
+        <button type="button" class="pin-key" onclick="pinKey('8')">8</button>
+        <button type="button" class="pin-key" onclick="pinKey('9')">9</button>
+        <button type="button" class="pin-key del" onclick="pinDel()">⌫</button>
+        <button type="button" class="pin-key zero" onclick="pinKey('0')">0</button>
+      </div>
+    </div>
+
+    <div class="portal-footer">
+      Admin default: <strong>admin</strong> / <strong>admin123</strong>
+    </div>
+  </div>
+
+  <div style="text-align:center;margin-top:16px;font-size:.72rem;color:rgba(148,163,184,.4)">
+    LoadPlanner Pro &copy; 2025
+  </div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+  if (Auth.isLoggedIn()) window.location.href = '/dashboard';
+
+  function switchMode(mode) {
+    document.getElementById('tab-admin').classList.toggle('active', mode === 'admin');
+    document.getElementById('tab-operator').classList.toggle('active', mode === 'operator');
+    document.getElementById('panel-admin').classList.toggle('active', mode === 'admin');
+    document.getElementById('panel-operator').classList.toggle('active', mode === 'operator');
+    _pin = ''; updateDots();
+    document.getElementById('op-pin-error').style.display = 'none';
+    document.getElementById('admin-error').classList.add('hidden');
+  }
+
+  // ── Admin login ───────────────────────────────────────────────
+  async function handleAdminLogin(e) {
+    e.preventDefault();
+    const btn = document.getElementById('admin-login-btn');
+    const errEl = document.getElementById('admin-error');
+    errEl.classList.add('hidden');
+    setLoading(btn, true, 'Signing in…');
+    try {
+      const data = await API.post('/auth/login', {
+        username: document.getElementById('admin-username').value.trim(),
+        password: document.getElementById('admin-password').value,
+      });
+      Auth.setSession(data.token, data.user);
+      window.location.href = '/dashboard';
+    } catch (err) {
+      document.getElementById('admin-error-msg').textContent = err.message || 'Invalid credentials.';
+      errEl.classList.remove('hidden');
+      setLoading(btn, false);
+    }
+  }
+
+  // ── Operator PIN ──────────────────────────────────────────────
+  let _pin = '';
+  function pinKey(d) {
+    if (_pin.length >= 4) return;
+    _pin += d; updateDots();
+    if (_pin.length === 4) setTimeout(verifyOperatorPin, 120);
+  }
+  function pinDel() {
+    _pin = _pin.slice(0, -1); updateDots();
+    document.getElementById('op-pin-error').style.display = 'none';
+  }
+  function updateDots() {
+    for (let i = 0; i < 4; i++)
+      document.getElementById(`pdot-${i}`)?.classList.toggle('filled', i < _pin.length);
+  }
+  async function verifyOperatorPin() {
+    try {
+      const data = await API.post('/operator_by_pin', { pin: _pin });
+      // Store operator info for the operator page and navigate
+      localStorage.setItem('active_operator', JSON.stringify(data.operator));
+      window.location.href = '/operator';
+    } catch {
+      document.getElementById('op-pin-error').style.display = 'block';
+      _pin = ''; updateDots();
+    }
+  }
+
+  document.addEventListener('keydown', e => {
+    if (document.getElementById('panel-operator').classList.contains('active')) {
+      if (e.key >= '0' && e.key <= '9') pinKey(e.key);
+      else if (e.key === 'Backspace') pinDel();
+    }
+  });
+</script>
+</body>
+</html>

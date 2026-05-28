@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Reports — LoadPlanner Pro</title>
+  <link rel="stylesheet" href="/css/style.css"/>
+  <style>
+    .chart-bar-row { display:flex;align-items:center;gap:10px;margin-bottom:8px; }
+    .chart-bar-label { width:120px;font-size:.8rem;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0; }
+    .chart-bar-track { flex:1;background:var(--surface-3);border-radius:var(--r-full);height:22px;overflow:hidden; }
+    .chart-bar-fill { height:100%;border-radius:var(--r-full);display:flex;align-items:center;padding:0 8px; }
+    .chart-bar-val { font-size:.72rem;font-weight:700;color:white;white-space:nowrap; }
+    .chart-bar-qty { width:48px;font-size:.8rem;font-weight:600;color:var(--text);text-align:right;flex-shrink:0; }
+  </style>
+</head>
+<body>
+<div class="app-shell" id="app-shell">
+  <div class="main-content">
+    <header class="topbar">
+      <div>
+        <div class="topbar-title">Reports & Analytics</div>
+        <div class="topbar-sub">Operations performance overview</div>
+      </div>
+      <div class="topbar-actions">
+        <span style="font-size:.82rem;color:var(--text-muted)" id="topbar-user"></span>
+        <button class="btn btn-secondary btn-sm" onclick="loadReports()">Refresh</button>
+      </div>
+    </header>
+    <main class="page-content">
+
+      <!-- KPI row -->
+      <div class="kpi-grid" style="margin-bottom:24px">
+        <div class="kpi-card teal">
+          <div class="kpi-label">Total Rolls in Stock</div>
+          <div class="kpi-value" id="rpt-rolls">—</div>
+          <div class="kpi-sub" id="rpt-roll-sub">across all products</div>
+        </div>
+        <div class="kpi-card green">
+          <div class="kpi-label">Loads Completed</div>
+          <div class="kpi-value" id="rpt-completions">—</div>
+          <div class="kpi-sub">all time</div>
+        </div>
+        <div class="kpi-card amber">
+          <div class="kpi-label">Plans Pending</div>
+          <div class="kpi-value" id="rpt-pending">—</div>
+          <div class="kpi-sub">ready to ship</div>
+        </div>
+        <div class="kpi-card blue">
+          <div class="kpi-label">Active Operators</div>
+          <div class="kpi-value" id="rpt-ops">—</div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="gap:20px;margin-bottom:20px">
+        <!-- Loading activity timeline -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Daily Loading Activity</div>
+            <div class="card-subtitle">Containers completed per day — last 30 days</div>
+          </div>
+          <div class="card-body">
+            <div id="daily-chart" style="display:flex;align-items:flex-end;gap:3px;height:140px;overflow-x:auto">
+              <div class="empty-state" style="width:100%;height:100%"><div class="empty-state-sub">Loading…</div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inventory weight stats -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Inventory Overview</div>
+            <div class="card-subtitle">Stock weight & volume statistics</div>
+          </div>
+          <div class="card-body" id="inv-overview">
+            <div class="empty-state"><div class="empty-state-sub">Loading…</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top products chart -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Top Products by Quantity</div>
+          <div class="card-subtitle">Current inventory stock levels</div>
+        </div>
+        <div class="card-body" id="top-products-chart">
+          <div class="empty-state"><div class="empty-state-sub">Loading…</div></div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+  initPage('reports');
+
+  async function loadReports() {
+    try {
+      const [summary, daily] = await Promise.all([
+        API.get('/reports/summary'),
+        API.get('/reports/daily?days=30'),
+      ]);
+
+      // KPIs
+      document.getElementById('rpt-rolls').textContent       = Fmt.number(summary.inventory?.total_rolls);
+      document.getElementById('rpt-roll-sub').textContent    = `${summary.inventory?.records ?? 0} product lines`;
+      document.getElementById('rpt-completions').textContent = Fmt.number(summary.completions);
+      document.getElementById('rpt-pending').textContent     = Fmt.number(summary.pending_plans);
+      document.getElementById('rpt-ops').textContent         = Fmt.number(summary.active_operators);
+
+      // Daily chart
+      renderDailyChart(daily.data || []);
+
+      // Inventory overview
+      renderInvOverview(summary);
+
+      // Top products
+      renderTopProductsChart(summary.top_products || []);
+
+    } catch(err) { Toast.error('Failed to load reports: ' + err.message); }
+  }
+
+  function renderDailyChart(data) {
+    const el = document.getElementById('daily-chart');
+    if (!data.length) {
+      el.innerHTML = '<div class="empty-state" style="width:100%;height:100%"><div class="empty-state-sub">No activity in the last 30 days</div></div>';
+      return;
+    }
+    const max = Math.max(...data.map(d => d.total_loads), 1);
+    el.innerHTML = `<div style="display:flex;align-items:flex-end;gap:3px;height:140px;width:100%;overflow-x:auto">`+
+      data.map(d => {
+        const h = Math.max(8, (d.total_loads / max) * 120);
+        return `<div style="flex:1;min-width:14px;display:flex;flex-direction:column;align-items:center;gap:3px">
+          <div style="font-size:9px;color:var(--text-muted);font-weight:600">${d.total_loads>0?d.total_loads:''}</div>
+          <div style="width:100%;background:var(--primary-light);border-radius:3px 3px 0 0;height:${h}px;opacity:.85;min-width:6px" title="${d.day}: ${d.total_loads} loads"></div>
+          <div style="font-size:7px;color:var(--text-muted);writing-mode:vertical-lr;transform:rotate(180deg);white-space:nowrap">${d.day?.slice(5)}</div>
+        </div>`;
+      }).join('') + '</div>';
+  }
+
+  function renderInvOverview(summary) {
+    const inv = summary.inventory || {};
+    const dims = {};
+    const el = document.getElementById('inv-overview');
+    el.innerHTML = `
+      <div class="stat-row"><div class="stat-row-label">Total rolls in stock</div><div class="stat-row-value">${Fmt.number(inv.total_rolls)}</div></div>
+      <div class="stat-row"><div class="stat-row-label">Total weight</div><div class="stat-row-value">${Fmt.kg(inv.total_kg)}</div></div>
+      <div class="stat-row"><div class="stat-row-label">Loads completed (all time)</div><div class="stat-row-value">${Fmt.number(summary.completions)}</div></div>
+      <div class="stat-row"><div class="stat-row-label">Plans ready to ship</div><div class="stat-row-value">${Fmt.number(summary.pending_plans)}</div></div>
+      <div class="stat-row"><div class="stat-row-label">Active operators</div><div class="stat-row-value">${Fmt.number(summary.active_operators)}</div></div>`;
+  }
+
+  function renderTopProductsChart(products) {
+    const el = document.getElementById('top-products-chart');
+    if (!products.length) {
+      el.innerHTML = '<div class="empty-state"><div class="empty-state-sub">No inventory data available</div></div>';
+      return;
+    }
+    const max = Math.max(...products.map(p => p.qty), 1);
+    const colors = ['#14b8a6','#f59e0b','#6366f1','#ec4899','#22c55e'];
+    el.innerHTML = products.map((p, i) => {
+      const pct = Math.round(p.qty / max * 100);
+      const label = String(p.roll_id||'').split('|')[0].trim() || p.roll_id;
+      return `<div class="chart-bar-row">
+        <div class="chart-bar-label" title="${p.roll_id}">${label}</div>
+        <div class="chart-bar-track">
+          <div class="chart-bar-fill" style="width:${pct}%;background:${colors[i%colors.length]}">
+            ${pct > 15 ? `<span class="chart-bar-val">${p.qty} rolls</span>` : ''}
+          </div>
+        </div>
+        <div class="chart-bar-qty">${pct <= 15 ? p.qty+' rolls' : ''}</div>
+      </div>`;
+    }).join('');
+  }
+
+  loadReports();
+</script>
+</body>
+</html>

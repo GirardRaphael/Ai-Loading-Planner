@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Generate Plans — LoadPlanner Pro</title>
+  <link rel="stylesheet" href="/css/style.css"/>
+  <style>
+    .plan-card { border:2px solid var(--border); border-radius:var(--r-lg); overflow:hidden; margin-bottom:20px; transition:border-color var(--t); }
+    .plan-card.active { border-color:var(--primary-light); }
+    .plan-card-header { display:flex; align-items:center; gap:12px; padding:14px 18px; background:var(--surface-2); border-bottom:1px solid var(--border); cursor:pointer; }
+    .plan-num { width:32px;height:32px;background:var(--primary);color:white;border-radius:var(--r);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem;flex-shrink:0; }
+    .plan-meta { flex:1;min-width:0; }
+    .plan-meta-title { font-weight:600;font-size:.9rem;color:var(--text); }
+    .plan-meta-sub { font-size:.75rem;color:var(--text-muted);margin-top:1px; }
+    .plan-badges { display:flex;gap:6px;align-items:center;flex-wrap:wrap; }
+    .plan-body { display:none; }
+    .plan-body.open { display:block; }
+
+    .util-bars { display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:16px 18px;border-bottom:1px solid var(--border); }
+    .util-item { }
+    .util-label { font-size:.72rem;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px; }
+    .util-val { font-size:1.1rem;font-weight:700;color:var(--text);margin-bottom:5px; }
+
+    /* Diagram tabs */
+    .diagram-tabs { display:flex;gap:2px;padding:10px 14px;background:var(--surface-2);border-bottom:1px solid var(--border); }
+    .d-tab { padding:5px 14px;border-radius:var(--r);font-size:.78rem;font-weight:500;border:none;cursor:pointer;background:transparent;color:var(--text-muted);transition:all var(--t); }
+    .d-tab.on { background:var(--surface);color:var(--text);box-shadow:var(--shadow-sm); }
+
+    /* SVG container */
+    .diagram-svg-area { padding:16px;background:var(--surface);overflow-x:auto; }
+    .diagram-svg-area svg { width:100%;max-height:240px; }
+
+    /* Legend */
+    .diagram-legend { padding:10px 14px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;gap:8px;background:var(--surface-2); }
+
+    /* Weight balance section */
+    .balance-section { padding:12px 18px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);background:var(--surface-2); }
+    .balance-label { font-size:.72rem;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px; }
+
+    /* Safety checks */
+    .checks-list { padding:12px 18px;display:flex;flex-direction:column;gap:5px; }
+    .check-item { display:flex;align-items:flex-start;gap:8px;font-size:.82rem; }
+    .check-dot { width:7px;height:7px;border-radius:50%;flex-shrink:0;margin-top:5px; }
+    .check-dot.pass { background:var(--success); }
+    .check-dot.fail { background:var(--danger); }
+    .check-dot.warn { background:var(--warning); }
+    .check-dot.info { background:var(--info); }
+
+    /* Loading sheet text */
+    .sheet-pre { white-space:pre-wrap;font-family:'Cascadia Mono','Consolas',monospace;font-size:.78rem;line-height:1.45;padding:16px 18px;max-height:360px;overflow-y:auto;background:var(--surface); }
+
+    /* Rolls table */
+    .rolls-table-wrap { max-height:280px;overflow-y:auto;border-top:1px solid var(--border); }
+
+    /* Agent Instructions panel */
+    .agent-panel-body { display:none; }
+    .agent-panel-body.open { display:block; }
+    .agent-col { padding:16px 20px; }
+    .agent-col + .agent-col { border-left:1px solid var(--border); }
+    .priority-row { display:flex; gap:6px; align-items:center; }
+    .priority-row .form-input { margin-bottom:0; }
+    .agent-note-banner { display:flex;align-items:flex-start;gap:10px;padding:10px 16px;background:var(--primary-pale);border-radius:var(--r);border:1px solid var(--primary-light);margin-bottom:12px;font-size:.8rem;color:var(--primary); }
+    @media(max-width:700px) { .agent-cols { flex-direction:column!important; } .agent-col + .agent-col { border-left:none; border-top:1px solid var(--border); } }
+
+    /* Print button */
+    @media print {
+      .sidebar, .topbar, .plan-card-header button, .topbar-actions { display:none!important; }
+      .plan-body { display:block!important; }
+      .main-content { margin-left:0; }
+    }
+  </style>
+</head>
+<body>
+<div class="app-shell" id="app-shell">
+  <div class="main-content">
+    <header class="topbar">
+      <div>
+        <div class="topbar-title">Generate Plans</div>
+        <div class="topbar-sub">Optimize container loading from inventory</div>
+      </div>
+      <div class="topbar-actions">
+        <span style="font-size:.82rem;color:var(--text-muted)" id="topbar-user"></span>
+      </div>
+    </header>
+
+    <main class="page-content">
+      <!-- Config panel -->
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-header">
+          <div class="card-title">Plan Configuration</div>
+        </div>
+        <div class="card-body">
+          <div class="form-row" style="align-items:flex-end">
+            <div class="form-group">
+              <label class="form-label">Equipment Type</label>
+              <select class="form-select" id="equipment-type">
+                <option value="40FT_CONTAINER">40FT Container — 26,000 kg</option>
+                <option value="53FT_TRAILER">53FT Trailer — 19,277 kg</option>
+                <option value="50FT_WAGON">50FT Rail Wagon — 95,255 kg</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Number of Containers</label>
+              <input class="form-input" id="plan-count" type="number" min="1" max="50" value="5"
+                     oninput="syncContainerFields()"/>
+            </div>
+            <div class="form-group" style="align-self:flex-end">
+              <button class="btn btn-primary" id="generate-btn" onclick="generatePlans()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                Generate Plans
+              </button>
+            </div>
+          </div>
+          <!-- Per-container number fields -->
+          <div id="container-fields" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end"></div>
+          <div id="inv-badge" style="display:none">
+            <span class="badge badge-info" id="inv-count-badge">Loading inventory...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Agent Instructions panel -->
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-header" style="cursor:pointer;user-select:none" onclick="toggleAgentPanel()">
+          <div>
+            <div class="card-title">Agent Instructions</div>
+            <div class="card-subtitle">Optional — influence which products fill each container</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;margin-left:auto">
+            <span class="badge badge-info" id="constraint-badge" style="display:none">0 priorities</span>
+            <svg id="agent-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" style="transition:transform .2s;flex-shrink:0"><polyline points="6 9 12 15 18 9"/></svg>
+          </div>
+        </div>
+        <div class="agent-panel-body" id="agent-panel-body">
+          <!-- datalist for product autocomplete -->
+          <datalist id="product-datalist"></datalist>
+          <div style="border-top:1px solid var(--border);display:flex;flex-wrap:wrap" class="agent-cols">
+            <!-- General notes -->
+            <div class="agent-col" style="flex:1;min-width:260px">
+              <div class="form-label">General Notes</div>
+              <div style="font-size:.75rem;color:var(--text-muted);margin-bottom:8px">Added to every loading sheet generated in this batch</div>
+              <textarea class="form-input" id="agent-notes" rows="5"
+                placeholder="e.g. Handle with care — customer inspection required.&#10;Load heaviest rolls at the back.&#10;All rolls must be individually chocked."
+                style="resize:vertical;font-size:.84rem"></textarea>
+            </div>
+            <!-- Priority products -->
+            <div class="agent-col" style="flex:1;min-width:320px">
+              <div class="form-label">Priority Products per Container</div>
+              <div style="font-size:.75rem;color:var(--text-muted);margin-bottom:8px">
+                Tell the planner which product to load first in a specific container slot
+              </div>
+              <div style="font-size:.72rem;color:var(--text-muted);display:flex;gap:6px;padding-bottom:6px;font-weight:600;border-bottom:1px solid var(--border);margin-bottom:8px">
+                <span style="width:90px;flex-shrink:0">Container #</span>
+                <span style="flex:1">Product (base name or full ID)</span>
+                <span style="width:56px;text-align:center">Min Qty</span>
+                <span style="width:28px"></span>
+              </div>
+              <div id="priority-list" style="display:flex;flex-direction:column;gap:6px;min-height:24px"></div>
+              <button class="btn btn-sm btn-secondary" style="margin-top:10px" onclick="addPriorityRow()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                Add Priority
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Status / results -->
+      <div id="generate-status"></div>
+      <div id="plans-container"></div>
+    </main>
+  </div>
+</div>
+
+<!-- Diagram tooltip -->
+<div id="diagram-tooltip" class="diagram-tooltip"></div>
+
+<script src="/js/api.js"></script>
+<script>
+  initPage('plan');
+
+  let _currentPlans = [];
+
+  async function loadInvBadge() {
+    try {
+      const data = await API.get('/inventory_records?limit=1');
+      const rolls = data.summary?.total_rolls ?? 0;
+      const el = document.getElementById('inv-count-badge');
+      el.textContent = `${rolls} rolls in inventory`;
+      el.className = `badge ${rolls > 0 ? 'badge-success' : 'badge-warning'}`;
+      document.getElementById('inv-badge').style.display = 'block';
+    } catch {}
+  }
+
+  async function generatePlans() {
+    const btn = document.getElementById('generate-btn');
+    const statusEl = document.getElementById('generate-status');
+    const container = document.getElementById('plans-container');
+    const eqType = document.getElementById('equipment-type').value;
+    const count = parseInt(document.getElementById('plan-count').value) || 5;
+
+    setLoading(btn, true, 'Generating…');
+    statusEl.innerHTML = `<div class="alert alert-info" style="margin-bottom:16px">
+      <div class="spinner dark"></div>
+      Optimizing ${count} container plan(s) from inventory — this may take a moment…
+    </div>`;
+    container.innerHTML = '';
+
+    const form = new FormData();
+    form.append('equipment_type', eqType);
+    form.append('count', count);
+    const containerIds = gatherContainerIds();
+    if (containerIds.length) form.append('container_ids', JSON.stringify(containerIds));
+    const notes = (document.getElementById('agent-notes')?.value || '').trim();
+    if (notes) form.append('agent_notes', notes);
+    const constraints = gatherPriorityConstraints();
+    if (constraints.length) form.append('priority_constraints', JSON.stringify(constraints));
+
+    try {
+      const data = await API.form('/generate_plans_from_db', form);
+      statusEl.innerHTML = '';
+
+      if (!data.plans?.length) {
+        statusEl.innerHTML = `<div class="alert alert-warning">No plans could be generated. Make sure inventory is loaded.</div>`;
+        return;
+      }
+
+      _currentPlans = data.plans;
+      Diagram.reset();
+      renderAllPlans(data.plans, data.max_payload_kg);
+      Toast.success(`Generated ${data.generated_count} plan(s)`);
+
+      // Auto-open first plan
+      setTimeout(() => togglePlan(0), 100);
+
+    } catch (err) {
+      statusEl.innerHTML = `<div class="alert alert-danger">${escHtml(err.message)}</div>`;
+      Toast.error('Failed to generate plans: ' + err.message);
+    } finally {
+      setLoading(btn, false);
+    }
+  }
+
+  function renderAllPlans(plans, maxPayload) {
+    const container = document.getElementById('plans-container');
+    container.innerHTML = plans.map((plan, idx) => renderPlanCard(plan, idx, maxPayload)).join('');
+  }
+
+  function renderPlanCard(plan, idx, maxPayload) {
+    const payloadPct = plan.payload_utilization_pct ?? 0;
+    const spacePct   = plan.space_utilization_pct ?? 0;
+    const floorPct   = plan.floor_utilization_pct ?? 0;
+    const balance    = plan.weight_balance || {};
+    const frontPct   = balance.front_pct ?? 50;
+    const backPct    = balance.back_pct ?? 50;
+
+    const payloadClass = payloadPct > 90 ? 'danger' : payloadPct > 70 ? 'warning' : '';
+
+    return `
+    <div class="plan-card" id="plan-card-${idx}">
+      <div class="plan-card-header" onclick="togglePlan(${idx})">
+        <div class="plan-num">${plan.container_number}</div>
+        <div class="plan-meta">
+          <div class="plan-meta-title">${plan.equipment} — Container ${plan.container_number}</div>
+          <div class="plan-meta-sub">${plan.placed_count} rolls loaded · ${Fmt.kg(plan.total_weight_kg)}</div>
+        </div>
+        <div class="plan-badges">
+          <span class="badge ${payloadPct>90?'badge-danger':payloadPct>70?'badge-warning':'badge-success'}">${Fmt.pct(payloadPct)} Payload</span>
+          <span class="badge badge-info">${Fmt.pct(spacePct)} Space</span>
+          <span class="badge badge-neutral">${Fmt.pct(floorPct)} Floor</span>
+        </div>
+        <div style="display:flex;gap:6px;margin-left:8px" onclick="event.stopPropagation()">
+          <span class="badge" id="plan-status-${idx}" style="align-self:center">${plan.ready_plan_id ? '<span style="color:var(--warning)">⏳ Pending Review</span>' : '<span style="color:var(--danger)">Not Saved</span>'}</span>
+          <button class="btn btn-secondary btn-sm" onclick="printPlan(${idx})" title="Print">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            Print
+          </button>
+          ${plan.ready_plan_id ? `<button class="btn btn-primary btn-sm" id="confirm-btn-${idx}" onclick="confirmPlan(${plan.ready_plan_id},${idx})">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><polyline points="20 6 9 17 4 12"/></svg>
+            Confirm & Release
+          </button>` : ''}
+        </div>
+      </div>
+
+      <div class="plan-body" id="plan-body-${idx}">
+        ${(plan.agent_notes || (plan.priority_constraints||[]).length) ? `
+        <div class="agent-note-banner">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" style="flex-shrink:0;margin-top:1px"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>
+          <div>
+            ${plan.agent_notes ? `<div style="font-weight:600;margin-bottom:2px">Agent notes applied</div><div>${escHtml(plan.agent_notes)}</div>` : ''}
+            ${(plan.priority_constraints||[]).length ? `<div style="margin-top:${plan.agent_notes?'6px':'0'}"><strong>Priorities for this container:</strong> ${(plan.priority_constraints||[]).map(c=>`${escHtml(String(c.product||'').split('|')[0])} ×${c.qty||1}`).join(' · ')}</div>` : ''}
+          </div>
+        </div>` : ''}
+        <!-- Utilization bars -->
+        <div class="util-bars">
+          <div class="util-item">
+            <div class="util-label">Payload Usage</div>
+            <div class="util-val">${Fmt.pct(payloadPct)}</div>
+            <div class="progress-bar-wrap">
+              <div class="progress-bar ${payloadClass}" style="width:${payloadPct}%"></div>
+            </div>
+            <div style="font-size:.73rem;color:var(--text-muted);margin-top:4px">${Fmt.kg(plan.total_weight_kg)} / ${Fmt.kg(maxPayload||plan.total_weight_kg)}</div>
+          </div>
+          <div class="util-item">
+            <div class="util-label">Space Utilization</div>
+            <div class="util-val">${Fmt.pct(spacePct)}</div>
+            <div class="progress-bar-wrap">
+              <div class="progress-bar" style="width:${spacePct}%"></div>
+            </div>
+            <div style="font-size:.73rem;color:var(--text-muted);margin-top:4px">Cubic volume used</div>
+          </div>
+          <div class="util-item">
+            <div class="util-label">Floor Coverage</div>
+            <div class="util-val">${Fmt.pct(floorPct)}</div>
+            <div class="progress-bar-wrap">
+              <div class="progress-bar" style="width:${floorPct}%"></div>
+            </div>
+            <div style="font-size:.73rem;color:var(--text-muted);margin-top:4px">Floor area used</div>
+          </div>
+        </div>
+
+        <!-- Weight balance -->
+        <div class="balance-section">
+          <div class="balance-label">Weight Distribution — Front / Back</div>
+          <div class="balance-bar">
+            <div class="balance-bar-front" style="width:${frontPct}%">${Fmt.pct(frontPct)}</div>
+            <div class="balance-bar-back"  style="width:${backPct}%">${Fmt.pct(backPct)}</div>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:.73rem;color:var(--text-muted);margin-top:4px">
+            <span>Front: ${Fmt.kg(balance.front_kg)}</span>
+            <span>Delta: ${Fmt.pct(balance.front_back_delta_pct)}</span>
+            <span>Back: ${Fmt.kg(balance.back_kg)}</span>
+          </div>
+        </div>
+
+        <!-- Visual Diagram -->
+        <div style="border-top:1px solid var(--border)">
+          <div class="diagram-tabs">
+            <button class="d-tab on" id="tab-top-${idx}" onclick="switchDiagramTab(${idx},'top')">Top View (Floor Plan)</button>
+            <button class="d-tab" id="tab-side-${idx}" onclick="switchDiagramTab(${idx},'side')">Side Elevation</button>
+            <button class="d-tab" id="tab-rolls-${idx}" onclick="switchDiagramTab(${idx},'rolls')">Roll Details</button>
+            <button class="d-tab" id="tab-sheet-${idx}" onclick="switchDiagramTab(${idx},'sheet')">Loading Sheet</button>
+            <div style="margin-left:auto;display:flex;gap:6px;align-items:center">
+              <span style="font-size:.72rem;color:var(--text-muted)">${plan.placed_count} rolls</span>
+            </div>
+          </div>
+
+          <!-- Top-down diagram -->
+          <div id="view-top-${idx}" class="diagram-svg-area">
+            <svg id="svg-top-${idx}" viewBox="0 0 900 200" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+
+          <!-- Side elevation -->
+          <div id="view-side-${idx}" class="diagram-svg-area" style="display:none">
+            <svg id="svg-side-${idx}" viewBox="0 0 900 180" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+
+          <!-- Roll details table -->
+          <div id="view-rolls-${idx}" style="display:none" class="rolls-table-wrap">
+            <table>
+              <thead><tr><th>#</th><th>Roll ID</th><th>Row</th><th>Lane</th><th>Level</th><th>Ø cm</th><th>W cm</th><th>kg</th><th>X pos</th></tr></thead>
+              <tbody id="rolls-tbody-${idx}"></tbody>
+            </table>
+          </div>
+
+          <!-- Loading sheet text -->
+          <div id="view-sheet-${idx}" style="display:none">
+            <pre class="sheet-pre">${escHtml(plan.loading_sheet || '')}</pre>
+          </div>
+
+          <!-- Legend -->
+          <div class="diagram-legend" id="legend-${idx}"></div>
+
+          <!-- Safety checks -->
+          <div class="checks-list" id="checks-${idx}"></div>
+        </div>
+
+        <!-- Admin Review Section -->
+        ${plan.ready_plan_id ? `
+        <div style="border-top:2px solid var(--border);padding:16px 20px;background:var(--surface-2)">
+          <div style="font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin-bottom:10px">Admin Review — Container ${escHtml(String(plan.container_number||''))}</div>
+          <div class="form-group" style="margin-bottom:10px">
+            <label class="form-label">Admin Notes <span style="font-weight:400;color:var(--text-muted);font-size:.72rem">(visible to operator)</span></label>
+            <textarea class="form-input" id="notes-${idx}" rows="3"
+              placeholder="e.g. Handle with care. Inspect door seals before loading. Customer ref: XYZ-001."
+              style="resize:vertical;font-size:.84rem"></textarea>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-sm btn-secondary" onclick="savePlanNotes(${plan.ready_plan_id},${idx})">Save Notes</button>
+            <button class="btn btn-sm btn-primary" id="confirm-btn2-${idx}" onclick="confirmPlan(${plan.ready_plan_id},${idx})">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12"><polyline points="20 6 9 17 4 12"/></svg>
+              Confirm & Release to Operators
+            </button>
+            <button class="btn btn-sm" style="color:var(--danger);border:1px solid var(--danger);background:transparent;margin-left:auto" onclick="deletePlanCard(${plan.ready_plan_id},${idx})">
+              Delete Plan
+            </button>
+          </div>
+        </div>` : ''}
+      </div>
+    </div>`;
+  }
+
+  function switchDiagramTab(idx, tab) {
+    ['top','side','rolls','sheet'].forEach(t => {
+      document.getElementById(`view-${t}-${idx}`).style.display = t === tab ? '' : 'none';
+      document.getElementById(`tab-${t}-${idx}`)?.classList.toggle('on', t === tab);
+    });
+  }
+
+  function togglePlan(idx) {
+    const body = document.getElementById(`plan-body-${idx}`);
+    const card = document.getElementById(`plan-card-${idx}`);
+    if (!body) return;
+    const isOpen = body.classList.contains('open');
+    body.classList.toggle('open', !isOpen);
+    card.classList.toggle('active', !isOpen);
+
+    if (!isOpen) {
+      // Render diagram for this plan
+      const plan = _currentPlans[idx];
+      if (plan?.placed_rolls && plan.equipment_dimensions) {
+        Diagram.reset();
+        Diagram.renderTopDown(plan.placed_rolls, plan.equipment_dimensions, document.getElementById(`svg-top-${idx}`));
+        Diagram.renderSideElevation(plan.placed_rolls, plan.equipment_dimensions, document.getElementById(`svg-side-${idx}`));
+        Diagram.buildLegend(plan.placed_rolls, document.getElementById(`legend-${idx}`));
+        renderRollsTable(plan.placed_rolls, idx);
+        renderChecks(plan.safety_checks, idx);
+      }
+    }
+  }
+
+  function renderRollsTable(rolls, idx) {
+    const tbody = document.getElementById(`rolls-tbody-${idx}`);
+    if (!tbody) return;
+    tbody.innerHTML = rolls.map((r, i) => `
+      <tr>
+        <td style="color:var(--text-muted)">${i+1}</td>
+        <td style="font-weight:500">${escHtml(Diagram.baseId(r.roll_id))}</td>
+        <td>${r.row}</td>
+        <td><span class="badge badge-neutral">${r.lane}</span></td>
+        <td>${r.level > 1 ? `<span class="badge badge-info">L${r.level}</span>` : 'Floor'}</td>
+        <td>${r.diameter_cm}</td>
+        <td>${r.width_cm}</td>
+        <td><strong>${r.weight_kg}</strong></td>
+        <td class="mono">${r.x_m.toFixed(2)}m</td>
+      </tr>`).join('');
+  }
+
+  function renderChecks(checks, idx) {
+    const el = document.getElementById(`checks-${idx}`);
+    if (!el || !checks?.length) return;
+    el.innerHTML = checks.map(c => {
+      const prefix = c.split(':')[0].trim().toUpperCase();
+      const cls = prefix === 'PASS' ? 'pass' : prefix === 'FAIL' ? 'fail' : prefix === 'WARN' ? 'warn' : 'info';
+      return `<div class="check-item">
+        <div class="check-dot ${cls}"></div>
+        <span style="color:var(--text-secondary)">${escHtml(c)}</span>
+      </div>`;
+    }).join('');
+  }
+
+  async function confirmPlan(planId, idx) {
+    const btn = document.getElementById(`confirm-btn-${idx}`);
+    const btn2 = document.getElementById(`confirm-btn2-${idx}`);
+    [btn, btn2].forEach(b => { if (b) { b.disabled = true; b.textContent = 'Confirming…'; } });
+    try {
+      await API.post(`/ready_plans/${planId}/confirm`, {});
+      const statusEl = document.getElementById(`plan-status-${idx}`);
+      if (statusEl) statusEl.innerHTML = '<span style="color:var(--success)">✓ Confirmed — Ready for Operators</span>';
+      [btn, btn2].forEach(b => { if (b) { b.disabled = true; b.textContent = '✓ Confirmed'; b.className = 'btn btn-sm btn-secondary'; } });
+      Toast.success('Plan confirmed. Operators can now load this container.');
+    } catch (err) {
+      Toast.error(err.message || 'Failed to confirm plan.');
+      [btn, btn2].forEach(b => { if (b) { b.disabled = false; b.textContent = 'Confirm & Release'; } });
+    }
+  }
+
+  async function savePlanNotes(planId, idx) {
+    const notes = document.getElementById(`notes-${idx}`)?.value || '';
+    try {
+      await API.put(`/ready_plans/${planId}`, { admin_notes: notes });
+      Toast.success('Notes saved.');
+    } catch (err) {
+      Toast.error(err.message || 'Failed to save notes.');
+    }
+  }
+
+  async function deletePlanCard(planId, idx) {
+    if (!confirm('Delete this plan and release its reserved inventory?')) return;
+    try {
+      await API.delete(`/ready_plans/${planId}`);
+      document.getElementById(`plan-card-${idx}`)?.remove();
+      Toast.success('Plan deleted. Inventory released.');
+    } catch (err) {
+      Toast.error(err.message || 'Failed to delete plan.');
+    }
+  }
+
+  function printPlan(idx) {
+    const plan = _currentPlans[idx];
+    if (!plan) return;
+    const win = window.open('', '_blank');
+    win.document.write(`<!doctype html><html><head><title>Loading Plan — Container ${plan.container_number}</title>
+      <style>
+        body{font-family:monospace;font-size:12px;padding:20px;color:#000}
+        pre{white-space:pre-wrap;line-height:1.4}
+        h1{font-size:16px;margin-bottom:16px}
+        @page{margin:15mm}
+      </style></head><body>
+      <h1>Loading Plan — ${plan.equipment} Container ${plan.container_number}</h1>
+      <pre>${escHtml(plan.loading_sheet || '')}</pre>
+      </body></html>`);
+    win.document.close();
+    win.print();
+  }
+
+  function escHtml(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+  // ── Per-container number fields ───────────────────────────────
+  function syncContainerFields() {
+    const count = Math.max(1, Math.min(50, parseInt(document.getElementById('plan-count').value) || 1));
+    const wrap = document.getElementById('container-fields');
+    const existing = wrap.querySelectorAll('.cn-field');
+    // Remove excess fields
+    for (let i = existing.length - 1; i >= count; i--) existing[i].remove();
+    // Add missing fields
+    for (let i = existing.length; i < count; i++) {
+      const div = document.createElement('div');
+      div.className = 'form-group cn-field';
+      div.style.cssText = 'min-width:140px;flex:1;max-width:200px';
+      div.innerHTML = `<label class="form-label" style="font-size:.72rem">Container ${i+1} ID</label>
+        <input class="form-input" type="text" id="cn-${i}" placeholder="e.g. MSCU-00${i+1}" style="font-size:.84rem"/>`;
+      wrap.appendChild(div);
+    }
+  }
+
+  function gatherContainerIds() {
+    const count = Math.max(1, parseInt(document.getElementById('plan-count').value) || 1);
+    const ids = [];
+    let hasAny = false;
+    for (let i = 0; i < count; i++) {
+      const val = (document.getElementById(`cn-${i}`)?.value || '').trim();
+      ids.push(val);
+      if (val) hasAny = true;
+    }
+    return hasAny ? ids : [];
+  }
+
+  // ── Agent Instructions panel ──────────────────────────────────
+  let _priorityRows = [];
+
+  function toggleAgentPanel() {
+    const body = document.getElementById('agent-panel-body');
+    const chevron = document.getElementById('agent-chevron');
+    const open = body.classList.toggle('open');
+    chevron.style.transform = open ? 'rotate(180deg)' : '';
+    if (open && !_invProductsLoaded) loadProductAutocomplete();
+  }
+
+  let _invProductsLoaded = false;
+  async function loadProductAutocomplete() {
+    try {
+      const data = await API.get('/inventory_records?limit=2000');
+      const dl = document.getElementById('product-datalist');
+      const seen = new Set();
+      (data.rows || []).forEach(r => {
+        const base = String(r.roll_id || '').split('|')[0].trim();
+        if (base && !seen.has(base)) { seen.add(base); const opt = document.createElement('option'); opt.value = base; dl.appendChild(opt); }
+        if (r.roll_id && !seen.has(r.roll_id)) { seen.add(r.roll_id); const opt = document.createElement('option'); opt.value = r.roll_id; dl.appendChild(opt); }
+      });
+      _invProductsLoaded = true;
+    } catch {}
+  }
+
+  function addPriorityRow() {
+    const id = Date.now();
+    _priorityRows.push(id);
+    const el = document.getElementById('priority-list');
+    const div = document.createElement('div');
+    div.id = `pr-${id}`;
+    div.className = 'priority-row';
+    div.innerHTML = `
+      <input class="form-input" type="number" min="1" max="50" value="1"
+             style="width:90px;flex-shrink:0;margin:0" title="Target container number"
+             id="pr-c-${id}" onchange="updateConstraintBadge()"/>
+      <input class="form-input" type="text" placeholder="Product…"
+             list="product-datalist" style="flex:1;min-width:0;margin:0"
+             id="pr-p-${id}" oninput="updateConstraintBadge()"/>
+      <input class="form-input" type="number" min="1" value="1"
+             style="width:56px;flex-shrink:0;margin:0" title="Min quantity"
+             id="pr-q-${id}"/>
+      <button class="btn btn-sm" style="flex-shrink:0;width:28px;padding:0;color:var(--danger);background:transparent;border:1px solid transparent"
+              onclick="removePriorityRow(${id})" title="Remove">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>`;
+    el.appendChild(div);
+    updateConstraintBadge();
+    if (!_invProductsLoaded) loadProductAutocomplete();
+  }
+
+  function removePriorityRow(id) {
+    _priorityRows = _priorityRows.filter(r => r !== id);
+    document.getElementById(`pr-${id}`)?.remove();
+    updateConstraintBadge();
+  }
+
+  function gatherPriorityConstraints() {
+    const out = [];
+    for (const id of _priorityRows) {
+      const container = parseInt(document.getElementById(`pr-c-${id}`)?.value) || 0;
+      const product   = (document.getElementById(`pr-p-${id}`)?.value || '').trim();
+      const qty       = parseInt(document.getElementById(`pr-q-${id}`)?.value) || 1;
+      if (container > 0 && product) out.push({ container, product, qty });
+    }
+    return out;
+  }
+
+  function updateConstraintBadge() {
+    const count = gatherPriorityConstraints().length;
+    const badge = document.getElementById('constraint-badge');
+    badge.style.display = count ? '' : 'none';
+    badge.textContent = `${count} priorit${count === 1 ? 'y' : 'ies'}`;
+  }
+
+  syncContainerFields();
+  loadInvBadge();
+</script>
+</body>
+</html>

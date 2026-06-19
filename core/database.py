@@ -1,16 +1,20 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
+import os
 import secrets
 import sqlite3
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from core.models import RollItem
 
-DB_PATH = Path(__file__).resolve().parent.parent / "data" / "loading_planner.db"
+DB_PATH = Path(os.getenv("LP_DB_PATH", Path(__file__).resolve().parent.parent / "data" / "loading_planner.db"))
+PBKDF2_ITERATIONS = 260_000
+SESSION_HOURS = int(os.getenv("LP_SESSION_HOURS", "12"))
 
 
 def _connect() -> sqlite3.Connection:
@@ -22,16 +26,45 @@ def _connect() -> sqlite3.Connection:
 
 def hash_password(password: str) -> str:
     salt = secrets.token_hex(16)
-    hashed = hashlib.sha256((salt + password).encode()).hexdigest()
-    return f"{salt}:{hashed}"
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), PBKDF2_ITERATIONS).hex()
+    return f"pbkdf2_sha256${PBKDF2_ITERATIONS}${salt}${digest}"
 
 
 def verify_password(password: str, stored_hash: str) -> bool:
     try:
+        if stored_hash.startswith("pbkdf2_sha256$"):
+            _, iterations, salt, digest = stored_hash.split("$", 3)
+            calculated = hashlib.pbkdf2_hmac(
+                "sha256", password.encode(), salt.encode(), int(iterations)
+            ).hex()
+            return hmac.compare_digest(calculated, digest)
         salt, hashed = stored_hash.split(":", 1)
-        return hashlib.sha256((salt + password).encode()).hexdigest() == hashed
+        legacy = hashlib.sha256((salt + password).encode()).hexdigest()
+        return hmac.compare_digest(legacy, hashed)
     except Exception:
         return False
+
+
+def password_needs_rehash(stored_hash: str) -> bool:
+    if not stored_hash.startswith("pbkdf2_sha256$"):
+        return True
+    try:
+        _, iterations, _, _ = stored_hash.split("$", 3)
+        return int(iterations) < PBKDF2_ITERATIONS
+    except Exception:
+        return True
+
+
+def hash_pin(pin: str) -> str:
+    return hash_password(pin)
+
+
+def verify_pin(pin: str, stored_hash: str) -> bool:
+    return verify_password(pin, stored_hash)
+
+
+def _hash_session_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def init_db() -> None:
@@ -86,13 +119,30 @@ def init_db() -> None:
             """
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_users_username ON users(username)")
-        # Seed default admin
-        existing_admin = conn.execute("SELECT id FROM users WHERE username='admin'").fetchone()
-        if not existing_admin:
-            conn.execute(
-                "INSERT INTO users (username, password_hash, full_name, role, active) VALUES (?, ?, ?, ?, ?)",
-                ("admin", hash_password("admin123"), "Administrator", "admin", 1),
-            )
+        default_admin = conn.execute(
+            "SELECT id, password_hash FROM users WHERE username='admin'"
+        ).fetchone()
+        if default_admin and verify_password("admin123", default_admin["password_hash"]):
+            if os.getenv("LP_ALLOW_INSECURE_DEFAULT_ADMIN", "").lower() not in {"1", "true", "yes"}:
+                conn.execute("UPDATE users SET active = 0 WHERE id = ?", (default_admin["id"],))
+
+        user_count = conn.execute("SELECT COUNT(*) AS c FROM users WHERE active = 1").fetchone()["c"]
+        bootstrap_password = os.getenv("LP_BOOTSTRAP_ADMIN_PASSWORD", "").strip()
+        bootstrap_username = os.getenv("LP_BOOTSTRAP_ADMIN_USERNAME", "admin").strip() or "admin"
+        if not user_count and bootstrap_password:
+            existing_bootstrap = conn.execute(
+                "SELECT id FROM users WHERE username = ?", (bootstrap_username,)
+            ).fetchone()
+            if existing_bootstrap:
+                conn.execute(
+                    "UPDATE users SET password_hash = ?, full_name = ?, role = ?, active = 1 WHERE id = ?",
+                    (hash_password(bootstrap_password), "Administrator", "admin", existing_bootstrap["id"]),
+                )
+            else:
+                conn.execute(
+                    "INSERT INTO users (username, password_hash, full_name, role, active) VALUES (?, ?, ?, ?, ?)",
+                    (bootstrap_username, hash_password(bootstrap_password), "Administrator", "admin", 1),
+                )
 
         # --- operators ---
         conn.execute(
@@ -101,14 +151,24 @@ def init_db() -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 operator_name TEXT NOT NULL,
                 pin TEXT NOT NULL UNIQUE,
+                pin_hash TEXT,
                 active INTEGER NOT NULL DEFAULT 1,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
             """
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_operators_pin ON operators(pin)")
+        try:
+            conn.execute("ALTER TABLE operators ADD COLUMN pin_hash TEXT DEFAULT ''")
+        except Exception:
+            pass
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_operators_pin_hash ON operators(pin_hash)")
         conn.execute(
-            "INSERT OR IGNORE INTO operators (operator_name, pin, active) VALUES ('Re', '0012', 1)"
+            """
+            UPDATE operators
+            SET pin_hash = 'legacy:' || pin
+            WHERE pin_hash IS NULL OR pin_hash = ''
+            """
         )
 
         # --- equipment_profiles ---
@@ -213,6 +273,21 @@ def init_db() -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_res_plan ON plan_reservations(ready_plan_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_res_roll ON plan_reservations(roll_id)")
 
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS auth_sessions (
+                token_hash TEXT PRIMARY KEY,
+                user_id INTEGER,
+                username TEXT NOT NULL,
+                full_name TEXT NOT NULL DEFAULT '',
+                role TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_auth_sessions_expires ON auth_sessions(expires_at)")
+
         # Migrate existing tables — add columns if they don't exist yet
         for tbl, col, default in [
             ("loaded_containers",        "placed_rolls_json",        "'[]'"),
@@ -220,6 +295,7 @@ def init_db() -> None:
             ("ready_to_ship_containers", "placed_rolls_json",        "'[]'"),
             ("ready_to_ship_containers", "equipment_dimensions_json", "'{}'"),
             ("ready_to_ship_containers", "admin_notes",              "''"),
+            ("operators",                "pin_hash",                 "''"),
         ]:
             try:
                 conn.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} TEXT DEFAULT {default}")
@@ -239,6 +315,64 @@ def get_user_by_username(username: str) -> Optional[Dict]:
             (username.strip(),),
         ).fetchone()
     return dict(row) if row else None
+
+
+def update_user_password_hash(user_id: int, password_hash: str) -> None:
+    init_db()
+    with _connect() as conn:
+        conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, int(user_id)))
+
+
+def create_session(user: Dict, hours: int = SESSION_HOURS) -> str:
+    init_db()
+    token = secrets.token_urlsafe(48)
+    expires = datetime.now(timezone.utc) + timedelta(hours=max(1, int(hours)))
+    with _connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO auth_sessions (token_hash, user_id, username, full_name, role, expires_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                _hash_session_token(token),
+                user.get("id"),
+                str(user.get("username", "")),
+                str(user.get("full_name", "")),
+                str(user.get("role", "")),
+                expires.isoformat(),
+            ),
+        )
+        conn.execute("DELETE FROM auth_sessions WHERE expires_at <= ?", (datetime.now(timezone.utc).isoformat(),))
+    return token
+
+
+def get_session(token: str) -> Optional[Dict]:
+    init_db()
+    if not token:
+        return None
+    token_hash = _hash_session_token(token)
+    now = datetime.now(timezone.utc).isoformat()
+    with _connect() as conn:
+        row = conn.execute(
+            """
+            SELECT user_id, username, full_name, role, expires_at
+            FROM auth_sessions
+            WHERE token_hash = ? AND expires_at > ?
+            """,
+            (token_hash, now),
+        ).fetchone()
+        if not row:
+            conn.execute("DELETE FROM auth_sessions WHERE token_hash = ? OR expires_at <= ?", (token_hash, now))
+            return None
+    return dict(row)
+
+
+def delete_session(token: str) -> None:
+    init_db()
+    if not token:
+        return
+    with _connect() as conn:
+        conn.execute("DELETE FROM auth_sessions WHERE token_hash = ?", (_hash_session_token(token),))
 
 
 def list_users() -> List[Dict]:
@@ -540,7 +674,7 @@ def list_operators() -> List[Dict]:
     init_db()
     with _connect() as conn:
         rows = conn.execute(
-            "SELECT id, operator_name, pin, active, created_at FROM operators ORDER BY operator_name"
+            "SELECT id, operator_name, active, created_at FROM operators ORDER BY operator_name"
         ).fetchall()
     return [dict(r) for r in rows]
 
@@ -554,15 +688,27 @@ def add_or_update_operator(operator_name: str, pin: str, active: int = 1) -> Dic
     if not pin_val:
         raise ValueError("pin is required")
     with _connect() as conn:
-        conn.execute(
-            """
-            INSERT INTO operators (operator_name, pin, active)
-            VALUES (?, ?, ?)
-            ON CONFLICT(pin) DO UPDATE SET operator_name=excluded.operator_name, active=excluded.active
-            """,
-            (name, pin_val, int(active)),
-        )
-        row = conn.execute("SELECT id, operator_name, pin, active, created_at FROM operators WHERE pin = ?", (pin_val,)).fetchone()
+        existing = _get_operator_by_pin_conn(conn, pin_val, active_only=False)
+        pin_h = hash_pin(pin_val)
+        if existing:
+            conn.execute(
+                "UPDATE operators SET operator_name = ?, active = ?, pin_hash = ? WHERE id = ?",
+                (name, int(active), pin_h, int(existing["id"])),
+            )
+            row = conn.execute(
+                "SELECT id, operator_name, active, created_at FROM operators WHERE id = ?",
+                (int(existing["id"]),),
+            ).fetchone()
+        else:
+            pin_marker = f"PIN-{secrets.token_hex(12)}"
+            cur = conn.execute(
+                "INSERT INTO operators (operator_name, pin, pin_hash, active) VALUES (?, ?, ?, ?)",
+                (name, pin_marker, pin_h, int(active)),
+            )
+            row = conn.execute(
+                "SELECT id, operator_name, active, created_at FROM operators WHERE id = ?",
+                (int(cur.lastrowid),),
+            ).fetchone()
     return dict(row) if row else {}
 
 
@@ -573,17 +719,44 @@ def delete_operator(operator_id: int) -> bool:
     return True
 
 
-def get_operator_by_pin(pin: str) -> Optional[Dict]:
-    init_db()
+def _get_operator_by_pin_conn(conn: sqlite3.Connection, pin: str, active_only: bool = True) -> Optional[Dict]:
     pin_val = (pin or "").strip()
     if not pin_val:
         return None
+    rows = conn.execute(
+        "SELECT id, operator_name, pin, pin_hash, active, created_at FROM operators"
+    ).fetchall()
+    for row in rows:
+        if active_only and not int(row["active"]):
+            continue
+        pin_hash = row["pin_hash"] or ""
+        matched = False
+        if pin_hash.startswith("legacy:"):
+            matched = hmac.compare_digest(pin_hash.removeprefix("legacy:"), pin_val)
+        elif pin_hash:
+            matched = verify_pin(pin_val, pin_hash)
+        elif row["pin"]:
+            matched = hmac.compare_digest(str(row["pin"]), pin_val)
+        if matched:
+            if not pin_hash or pin_hash.startswith("legacy:"):
+                conn.execute("UPDATE operators SET pin_hash = ?, pin = ? WHERE id = ?", (
+                    hash_pin(pin_val),
+                    f"PIN-{secrets.token_hex(12)}",
+                    int(row["id"]),
+                ))
+            return {
+                "id": row["id"],
+                "operator_name": row["operator_name"],
+                "active": row["active"],
+                "created_at": row["created_at"],
+            }
+    return None
+
+
+def get_operator_by_pin(pin: str) -> Optional[Dict]:
+    init_db()
     with _connect() as conn:
-        row = conn.execute(
-            "SELECT id, operator_name, pin, active, created_at FROM operators WHERE pin = ? AND active = 1",
-            (pin_val,),
-        ).fetchone()
-    return dict(row) if row else None
+        return _get_operator_by_pin_conn(conn, pin, active_only=True)
 
 
 # =============================================================================
@@ -905,25 +1078,39 @@ def save_ready_to_ship_plans(equipment: str, plans: List[Dict]) -> List[Dict]:
     init_db()
     saved: List[Dict] = []
     with _connect() as conn:
-        for p in plans:
-            cnum = p.get("container_number")
-            cur = conn.execute(
-                """
-                INSERT INTO ready_to_ship_containers
-                    (equipment, planned_container_number, loading_sheet, required_products_json, placed_rolls_json, equipment_dimensions_json, status)
-                VALUES (?, ?, ?, ?, ?, ?, 'pending_review')
-                """,
-                (
-                    str(equipment or ""),
-                    str(cnum) if cnum is not None else None,
-                    str(p.get("loading_sheet", "")),
-                    json.dumps(p.get("required_products", [])),
-                    json.dumps(p.get("placed_rolls", [])),
-                    json.dumps(p.get("equipment_dimensions", {})),
-                ),
-            )
-            saved.append({"ready_plan_id": int(cur.lastrowid), "container_number": cnum})
-    conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            for p in plans:
+                cnum = p.get("container_number")
+                cur = conn.execute(
+                    """
+                    INSERT INTO ready_to_ship_containers
+                        (equipment, planned_container_number, loading_sheet, required_products_json, placed_rolls_json, equipment_dimensions_json, status)
+                    VALUES (?, ?, ?, ?, ?, ?, 'pending_review')
+                    """,
+                    (
+                        str(equipment or ""),
+                        str(cnum) if cnum is not None else None,
+                        str(p.get("loading_sheet", "")),
+                        json.dumps(p.get("required_products", [])),
+                        json.dumps(p.get("placed_rolls", [])),
+                        json.dumps(p.get("equipment_dimensions", {})),
+                    ),
+                )
+                ready_plan_id = int(cur.lastrowid)
+                for product in p.get("required_products", []):
+                    roll_id = product.get("product") or product.get("roll_id", "")
+                    qty = int(product.get("qty_required", 0))
+                    if roll_id and qty > 0:
+                        conn.execute(
+                            "INSERT INTO plan_reservations (ready_plan_id, roll_id, qty_reserved) VALUES (?, ?, ?)",
+                            (ready_plan_id, str(roll_id), qty),
+                        )
+                saved.append({"ready_plan_id": ready_plan_id, "container_number": cnum})
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
     return saved
 
 

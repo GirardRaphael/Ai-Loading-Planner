@@ -134,7 +134,7 @@
     </div>
 
     <div class="portal-footer">
-      Admin default: <strong>admin</strong> / <strong>admin123</strong>
+      Use the administrator account configured for this deployment.
     </div>
   </div>
 
@@ -197,7 +197,10 @@
     try {
       const data = await API.post('/operator_by_pin', { pin: _pin });
       // Store operator info for the operator page and navigate
-      localStorage.setItem('active_operator', JSON.stringify(data.operator));
+      localStorage.setItem('active_operator', JSON.stringify({
+        operator: data.operator,
+        operator_token: data.operator_token
+      }));
       window.location.href = '/operator';
     } catch {
       document.getElementById('op-pin-error').style.display = 'block';

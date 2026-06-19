@@ -229,7 +229,7 @@
 
 <script src="/js/api.js"></script>
 <script>
-  let _pin = '', _operator = null, _plan = null;
+  let _pin = '', _operator = null, _operatorToken = '', _plan = null;
   let _checkedItems = new Set(), _startedAt = null;
   let _readyPlans = [];
 
@@ -244,7 +244,7 @@
   async function verifyPin() {
     try {
       const data = await API.post('/operator_by_pin', { pin: _pin });
-      _operator = data.operator; _startedAt = new Date().toISOString();
+      _operator = data.operator; _operatorToken = data.operator_token || ''; _startedAt = new Date().toISOString();
       showContainerScreen();
     } catch {
       document.getElementById('pin-error').style.display='block';
@@ -269,7 +269,7 @@
   async function fetchReadyPlans() {
     const listEl = document.getElementById('ready-list');
     try {
-      const data = await API.get('/ready_to_ship?limit=50');
+      const data = await API.get(`/ready_to_ship?limit=50&operator_token=${encodeURIComponent(_operatorToken)}`);
       _readyPlans = data.containers || [];
 
       // Populate datalist
@@ -327,7 +327,7 @@
     const btn = document.getElementById('lookup-btn');
     if (btn) { btn.disabled = true; btn.textContent = 'Loading…'; }
     try {
-      const data = await API.get(`/ready_plans/${planId}`);
+      const data = await API.get(`/ready_plans/${planId}?operator_token=${encodeURIComponent(_operatorToken)}`);
       _plan = {
         ready_plan_id: data.id,
         equipment: data.equipment,
@@ -499,7 +499,7 @@
     try {
       await API.post('/complete_loading', {
         container_number: containerNum, operator_name: _operator.operator_name,
-        operator_pin: _operator.pin, started_at: _startedAt, finished_at: new Date().toISOString(),
+        operator_session_token: _operatorToken, started_at: _startedAt, finished_at: new Date().toISOString(),
         required_products: _plan.required_products || [], loading_sheet: _plan.loading_sheet || '',
         equipment: _plan.equipment || '', ready_plan_id: _plan.ready_plan_id || null,
         placed_rolls: _plan.placed_rolls || [], equipment_dimensions: _plan.equipment_dimensions || {},
@@ -539,8 +539,10 @@
     const stored = localStorage.getItem('active_operator');
     if (!stored) return;
     try {
-      _operator = JSON.parse(stored);
-      _startedAt = new Date().toISOString();
+        const storedOperator = JSON.parse(stored);
+        _operator = storedOperator.operator || storedOperator;
+        _operatorToken = storedOperator.operator_token || storedOperator.operatorToken || '';
+        _startedAt = new Date().toISOString();
       localStorage.removeItem('active_operator');
       showContainerScreen();
     } catch { localStorage.removeItem('active_operator'); }

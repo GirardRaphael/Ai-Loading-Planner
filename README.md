@@ -64,6 +64,10 @@ docker run --rm -p 8000:8000 `
 .\.venv\Scripts\pytest.exe -q
 ```
 
+## Automation
+
+Backups, scheduled inventory imports, and validation jobs are documented in `AUTOMATION.md`.
+
 ## Compliance Boundary
 
 The application checks configured loading constraints only. It does not certify legal compliance with Quebec, Canadian, transport, workplace safety, AAR, carrier, or customer-specific rules. A deployment owner must provide the actual company safety rules, privacy policy, retention policy, and incident process.

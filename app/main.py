@@ -1,20 +1,17 @@
-from datetime import date, datetime, timedelta
+from datetime import date
 from pathlib import Path
 import json
-import secrets
 import tempfile
+import time
 from typing import Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Depends, Request
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Depends, Request, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-import pandas as pd
 
-from core.multi_planner import plan_multiple
 from core.equipment import CONTAINER_40FT, CONTAINER_53FT, WAGON_50FT
 from core.models import EquipmentProfile, RollItem
-from core.optimizer import plan_load
 from core.output_format import format_loading_sheet
 from core.inventory_loader import load_inventory_from_xls
 from core.inventory_text_loader import load_inventory_records_from_text
@@ -25,6 +22,21 @@ app = FastAPI(title="LoadingPlanner AI", version="2.0")
 database.init_db()
 
 STATIC_DIR = Path(__file__).parent / "static"
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_TEXT_IMPORT_CHARS = 1_000_000
+PIN_ATTEMPT_LIMIT = 8
+PIN_ATTEMPT_WINDOW_SECONDS = 300
+_pin_attempts: Dict[str, List[float]] = {}
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+    return response
 
 # ─── Built-in equipment map ───────────────────────────────────────────────────
 BUILTIN_EQUIPMENT: Dict[str, EquipmentProfile] = {
@@ -54,31 +66,12 @@ def _get_equipment(name: str) -> EquipmentProfile:
 
 
 # ─── Session management ───────────────────────────────────────────────────────
-_sessions: Dict[str, Dict] = {}
-
-
 def _create_session(user: Dict) -> str:
-    token = secrets.token_hex(32)
-    _sessions[token] = {
-        "user_id": user["id"],
-        "username": user["username"],
-        "full_name": user.get("full_name", ""),
-        "role": user["role"],
-        "expires": datetime.utcnow() + timedelta(hours=24),
-    }
-    return token
+    return database.create_session(user)
 
 
 def _get_session(token: str) -> Optional[Dict]:
-    if not token:
-        return None
-    session = _sessions.get(token)
-    if not session:
-        return None
-    if datetime.utcnow() > session["expires"]:
-        del _sessions[token]
-        return None
-    return session
+    return database.get_session(token)
 
 
 def _require_auth(request: Request) -> Dict:
@@ -94,6 +87,29 @@ def _require_admin(request: Request) -> Dict:
     if session["role"] not in ("admin", "dispatcher"):
         raise HTTPException(status_code=403, detail="Insufficient permissions")
     return session
+
+
+def _require_operator_session(token: str) -> Dict:
+    session = database.get_session(token)
+    if not session or session["role"] != "operator":
+        raise HTTPException(status_code=401, detail="Valid operator session required")
+    return session
+
+
+def _check_pin_attempt_limit(request: Request) -> None:
+    client = request.client.host if request.client else "unknown"
+    now = time.time()
+    attempts = [ts for ts in _pin_attempts.get(client, []) if now - ts < PIN_ATTEMPT_WINDOW_SECONDS]
+    if len(attempts) >= PIN_ATTEMPT_LIMIT:
+        _pin_attempts[client] = attempts
+        raise HTTPException(status_code=429, detail="Too many PIN attempts. Try again later.")
+    attempts.append(now)
+    _pin_attempts[client] = attempts
+
+
+def _clear_pin_attempts(request: Request) -> None:
+    client = request.client.host if request.client else "unknown"
+    _pin_attempts.pop(client, None)
 
 
 # ─── Pydantic models ──────────────────────────────────────────────────────────
@@ -138,7 +154,8 @@ class InventoryTextRequest(BaseModel):
 class CompleteLoadingRequest(BaseModel):
     container_number: str
     operator_name: str
-    operator_pin: str
+    operator_pin: str = ""
+    operator_session_token: str = ""
     started_at: str
     finished_at: str
     required_products: List[Dict] = []
@@ -244,11 +261,18 @@ def _format_ready_plan(plan: dict) -> dict:
 
 # ─── AUTH ────────────────────────────────────────────────────────────────────
 
+@app.get("/healthz")
+async def healthz():
+    return {"status": "ok"}
+
+
 @app.post("/auth/login")
 async def login(req: LoginRequest):
     user = database.get_user_by_username(req.username)
     if not user or not database.verify_password(req.password, user["password_hash"]):
         raise HTTPException(status_code=401, detail="Invalid credentials")
+    if database.password_needs_rehash(user["password_hash"]):
+        database.update_user_password_hash(user["id"], database.hash_password(req.password))
     token = _create_session(user)
     return {
         "token": token,
@@ -264,8 +288,7 @@ async def login(req: LoginRequest):
 @app.post("/auth/logout")
 async def logout(request: Request):
     token = request.headers.get("X-Auth-Token", "")
-    if token and token in _sessions:
-        del _sessions[token]
+    database.delete_session(token)
     return {"status": "ok"}
 
 
@@ -323,7 +346,7 @@ async def delete_operator(operator_id: int, session: Dict = Depends(_require_adm
 # ─── EQUIPMENT ───────────────────────────────────────────────────────────────
 
 @app.get("/equipment_profiles")
-async def get_equipment_profiles():
+async def get_equipment_profiles(session: Dict = Depends(_require_auth)):
     return {"profiles": database.list_equipment_profiles()}
 
 
@@ -355,7 +378,10 @@ async def delete_equipment_profile(eq_id: int, session: Dict = Depends(_require_
 # ─── INVENTORY CRUD ──────────────────────────────────────────────────────────
 
 @app.get("/inventory_records")
-async def get_inventory_records(limit: int = 2000):
+async def get_inventory_records(
+    limit: int = Query(2000, ge=1, le=5000),
+    session: Dict = Depends(_require_auth),
+):
     rows = database.get_inventory_records_full(limit)
     summary = database.get_inventory_summary()
     return {"rows": rows, "summary": summary}
@@ -384,19 +410,19 @@ async def delete_inventory_record(record_id: int, session: Dict = Depends(_requi
 # ─── REPORTS ─────────────────────────────────────────────────────────────────
 
 @app.get("/reports/summary")
-async def reports_summary():
+async def reports_summary(session: Dict = Depends(_require_admin)):
     return database.get_reports_summary()
 
 
 @app.get("/reports/daily")
-async def reports_daily(days: int = 30):
+async def reports_daily(days: int = Query(30, ge=1, le=365), session: Dict = Depends(_require_admin)):
     return {"data": database.get_daily_loads(days)}
 
 
 # ─── PLANS ───────────────────────────────────────────────────────────────────
 
 @app.post("/plan")
-def create_plan(req: PlanRequest):
+def create_plan(req: PlanRequest, session: Dict = Depends(_require_admin)):
     equipment = _get_equipment(req.equipment_type)
     inventory = [
         RollItem(roll_id=r.roll_id, diameter_cm=r.diameter_cm, width_cm=r.width_cm,
@@ -440,6 +466,7 @@ async def generate_plans_from_db(
     priority_constraints: str = Form("[]"),
     container_number_base: str = Form(""),
     container_ids: str = Form("[]"),
+    session: Dict = Depends(_require_admin),
 ):
     equipment = _get_equipment(equipment_type)
     inventory = database.load_inventory_rollitems()
@@ -455,7 +482,7 @@ async def generate_plans_from_db(
 
     agent_result = LoadingPlannerOrchestrator().generate(
         equipment, inventory,
-        count=min(int(count), 50),
+        count=max(1, min(int(count), 50)),
         agent_notes=agent_notes.strip(),
         priority_constraints=parsed_constraints,
     )
@@ -515,14 +542,11 @@ async def generate_plans_from_db(
 
     try:
         saved = database.save_ready_to_ship_plans(equipment.name, plans_out)
-        for i, s in enumerate(saved):
-            if i < len(plans_out):
-                plans_out[i]["ready_plan_id"] = s.get("ready_plan_id")
-                rid = s.get("ready_plan_id")
-                if rid:
-                    database.create_plan_reservations(rid, plans_out[i].get("required_products", []))
-    except Exception:
-        pass
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to save generated plans: {exc}") from exc
+    for i, s in enumerate(saved):
+        if i < len(plans_out):
+            plans_out[i]["ready_plan_id"] = s.get("ready_plan_id")
 
     return {
         "status": "success",
@@ -540,11 +564,17 @@ async def generate_plans_from_db(
 # ─── INVENTORY IMPORT ─────────────────────────────────────────────────────────
 
 @app.post("/import_inventory_xls")
-async def import_inventory_xls(file: UploadFile = File(...), sheet_name: str = Form("Feuil1")):
+async def import_inventory_xls(
+    file: UploadFile = File(...),
+    sheet_name: str = Form("Feuil1"),
+    session: Dict = Depends(_require_admin),
+):
     if not file.filename.lower().endswith(".xls"):
         raise HTTPException(status_code=400, detail="Only .xls files are supported.")
     with tempfile.NamedTemporaryFile(suffix=".xls", delete=False) as tmp:
         contents = await file.read()
+        if len(contents) > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="Inventory file is too large.")
         tmp.write(contents)
         tmp_path = tmp.name
     try:
@@ -566,9 +596,11 @@ async def import_inventory_xls(file: UploadFile = File(...), sheet_name: str = F
 
 
 @app.post("/import_inventory_text")
-async def import_inventory_text(req: InventoryTextRequest):
+async def import_inventory_text(req: InventoryTextRequest, session: Dict = Depends(_require_admin)):
     if not req.inventory_text.strip():
         raise HTTPException(status_code=400, detail="Inventory text is required.")
+    if len(req.inventory_text) > MAX_TEXT_IMPORT_CHARS:
+        raise HTTPException(status_code=413, detail="Inventory text is too large.")
     records = load_inventory_records_from_text(req.inventory_text)
     if not records:
         raise HTTPException(status_code=400, detail="No valid inventory records found in text.")
@@ -577,13 +609,20 @@ async def import_inventory_text(req: InventoryTextRequest):
 
 
 @app.get("/inventory_db_xls_view")
-async def inventory_db_xls_view(limit: int = 500):
+async def inventory_db_xls_view(
+    limit: int = Query(500, ge=1, le=5000),
+    session: Dict = Depends(_require_auth),
+):
     rows = database.get_inventory_rows_xls_view(limit)
     return {"status": "success", "rows": rows, "summary": database.get_inventory_summary()}
 
 
 @app.get("/inventory_db_search")
-async def inventory_db_search(q: str = "", limit: int = 500):
+async def inventory_db_search(
+    q: str = "",
+    limit: int = Query(500, ge=1, le=5000),
+    session: Dict = Depends(_require_auth),
+):
     if not q.strip():
         raise HTTPException(status_code=400, detail="Search query is required.")
     rows = database.search_inventory_rows_xls_view(q, limit=limit)
@@ -593,26 +632,36 @@ async def inventory_db_search(q: str = "", limit: int = 500):
 # ─── OPERATOR WORKFLOW ────────────────────────────────────────────────────────
 
 @app.post("/operator_by_pin")
-async def operator_by_pin(req: OperatorPinRequest):
+async def operator_by_pin(req: OperatorPinRequest, request: Request):
     pin = (req.pin or "").strip()
     if not pin:
         raise HTTPException(status_code=400, detail="PIN is required.")
+    _check_pin_attempt_limit(request)
     operator = database.get_operator_by_pin(pin)
     if not operator:
         raise HTTPException(status_code=401, detail="Invalid operator PIN.")
-    return {"status": "success", "operator": operator}
+    _clear_pin_attempts(request)
+    token = database.create_session({
+        "id": operator["id"],
+        "username": f"operator:{operator['id']}",
+        "full_name": operator["operator_name"],
+        "role": "operator",
+    }, hours=8)
+    return {"status": "success", "operator": operator, "operator_token": token}
 
 
 @app.post("/complete_loading")
 async def complete_loading(req: CompleteLoadingRequest):
     if not req.container_number.strip():
         raise HTTPException(status_code=400, detail="Container number is required.")
-    operator = database.get_operator_by_pin(req.operator_pin)
-    if not operator:
-        raise HTTPException(status_code=401, detail="Invalid operator PIN.")
+    if not req.operator_session_token:
+        raise HTTPException(status_code=401, detail="Operator session token required")
+    operator_session = _require_operator_session(req.operator_session_token)
+    operator_name = operator_session["full_name"] or req.operator_name
+    operator_pin_ref = f"session:{operator_session['user_id']}"
     result = database.consume_inventory_for_completed_loading(
-        container_number=req.container_number, operator_name=req.operator_name,
-        operator_pin=req.operator_pin, started_at=req.started_at, finished_at=req.finished_at,
+        container_number=req.container_number, operator_name=operator_name,
+        operator_pin=operator_pin_ref, started_at=req.started_at, finished_at=req.finished_at,
         required_products=req.required_products, loading_sheet=req.loading_sheet,
         equipment=req.equipment, ready_plan_id=req.ready_plan_id,
         placed_rolls=req.placed_rolls, equipment_dimensions=req.equipment_dimensions,
@@ -622,12 +671,23 @@ async def complete_loading(req: CompleteLoadingRequest):
 
 
 @app.get("/loaded_containers")
-async def get_loaded_containers(limit: int = 500):
+async def get_loaded_containers(
+    limit: int = Query(500, ge=1, le=5000),
+    session: Dict = Depends(_require_admin),
+):
     return {"status": "success", "containers": database.list_loaded_containers(limit)}
 
 
 @app.get("/ready_to_ship")
-async def get_ready_to_ship(limit: int = 500):
+async def get_ready_to_ship(
+    request: Request,
+    limit: int = Query(500, ge=1, le=5000),
+    operator_token: str = "",
+):
+    if operator_token:
+        _require_operator_session(operator_token)
+    else:
+        _require_auth(request)
     return {"status": "success", "containers": database.list_ready_to_ship_containers(limit)}
 
 
@@ -638,7 +698,11 @@ async def get_pending_plans(_user=Depends(_require_admin)):
 
 
 @app.get("/ready_plans/{plan_id}")
-async def get_ready_plan(plan_id: int):
+async def get_ready_plan(request: Request, plan_id: int, operator_token: str = ""):
+    if operator_token:
+        _require_operator_session(operator_token)
+    else:
+        _require_auth(request)
     plan = database.get_ready_plan_full(plan_id)
     if not plan:
         raise HTTPException(status_code=404, detail="Plan not found or already loaded.")

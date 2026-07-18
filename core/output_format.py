@@ -120,14 +120,6 @@ def format_loading_sheet(plan: LoadingPlan) -> str:
             )
     lines.append("")
 
-    lines.append("=== REMAINING INVENTORY SUMMARY ===")
-    if not plan.remaining_inventory:
-        lines.append("- None")
-    else:
-        for rid, qty in sorted(plan.remaining_inventory.items()):
-            lines.append(f"- {rid}: {qty} roll(s)")
-    lines.append("")
-
     lines.append("=== PLANNER NOTES ===")
     for note in plan.notes:
         lines.append(f"- {note}")

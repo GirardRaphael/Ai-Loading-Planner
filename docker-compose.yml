@@ -1,0 +1,17 @@
+services:
+  loading-planner:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      LP_BOOTSTRAP_ADMIN_USERNAME: "${LP_BOOTSTRAP_ADMIN_USERNAME:-admin}"
+      LP_BOOTSTRAP_ADMIN_PASSWORD: "${LP_BOOTSTRAP_ADMIN_PASSWORD:?set LP_BOOTSTRAP_ADMIN_PASSWORD}"
+      LP_DB_PATH: "/app/data/loading_planner.db"
+      LP_SESSION_HOURS: "${LP_SESSION_HOURS:-12}"
+      LP_ALLOW_INSECURE_DEFAULT_ADMIN: "0"
+    volumes:
+      - loading-planner-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  loading-planner-data:

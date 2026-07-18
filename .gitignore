@@ -14,11 +14,21 @@ env/
 
 # Database (contains real data — don't commit)
 data/loading_planner.db
+data/*.db
+data/*.db-*
 data/converted_csv/
 
 # XLS inventory files (may contain sensitive data)
 *.xls
 *.xlsx
+
+# Automation runtime data
+backups/*
+!backups/.gitkeep
+logs/*
+!logs/.gitkeep
+incoming_inventory/*
+!incoming_inventory/.gitkeep
 
 # OS
 .DS_Store

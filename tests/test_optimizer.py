@@ -72,3 +72,15 @@ def test_loading_sheet_contains_required_sections():
     assert "Space Utilization:" in sheet
     assert "=== PLACEMENT MAP" in sheet
     assert "=== PRODUCTS / ROLLS USED ===" in sheet
+
+
+def test_loading_sheet_omits_remaining_inventory_summary():
+    inventory = [
+        _roll("USED", 90, 90, 2000, date(2024, 1, 1), qty=1),
+        _roll("LEFTOVER", 90, 90, 2000, date(2024, 1, 2), qty=5),
+    ]
+    plan = plan_load(CONTAINER_40FT, inventory, OptimizerConfig(max_rows=1, enable_stacking=False))
+    sheet = format_loading_sheet(plan)
+
+    assert "=== REMAINING INVENTORY SUMMARY ===" not in sheet
+    assert "LEFTOVER: 5 roll(s)" not in sheet

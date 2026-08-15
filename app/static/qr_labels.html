@@ -11,6 +11,9 @@
     .label-card .qr-img { width:100%;max-width:150px;aspect-ratio:1;image-rendering:pixelated;background:white;border-radius:var(--r-sm); }
     .label-card .bc-img { width:100%;max-width:170px;max-height:56px;object-fit:contain;background:white;margin-top:6px; }
     .label-linked { font-size:.68rem;color:var(--text-muted);margin-top:4px;font-family:'Cascadia Mono',Consolas,monospace; }
+    .label-grid.full { grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); }
+    .label-card.full { padding:0;border:none;background:transparent; }
+    .label-card.full .roll-label { width:100%;height:auto;display:block;background:white;border-radius:var(--r-sm); }
     .label-code { font-family:'Cascadia Mono',Consolas,monospace;font-size:.9rem;font-weight:700;color:var(--text);margin-top:8px;letter-spacing:.03em; }
     .label-name { font-size:.76rem;color:var(--text-secondary);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
     .label-meta { font-size:.7rem;color:var(--text-muted);margin-top:3px; }
@@ -25,6 +28,8 @@
       body { background:white; }
       .label-grid { grid-template-columns:repeat(4,1fr);gap:10px; }
       .label-card { border:1px dashed #94a3b8;box-shadow:none; }
+      .label-grid.full { grid-template-columns:repeat(2,1fr); }
+      .label-card.full { border:none; }
     }
   </style>
 </head>
@@ -54,6 +59,9 @@
         </label>
         <label style="display:flex;align-items:center;gap:6px;font-size:.82rem;color:var(--text-secondary);cursor:pointer">
           <input type="checkbox" id="show-barcode" checked onchange="renderLabels()" style="width:15px;height:15px;accent-color:var(--primary)"/> Include barcode
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:.82rem;color:var(--text-secondary);cursor:pointer">
+          <input type="checkbox" id="full-label" onchange="renderLabels()" style="width:15px;height:15px;accent-color:var(--primary)"/> Full roll label
         </label>
         <button class="btn btn-primary btn-sm" id="sync-btn" onclick="syncTags()">Generate Missing Codes</button>
         <button class="btn btn-secondary btn-sm" id="export-btn" onclick="exportPngs()">Export PNGs to qr_codes/</button>
@@ -127,6 +135,16 @@
     }
 
     const showBarcode = document.getElementById('show-barcode').checked;
+
+    // Full roll label: specs + real QR + real Code 128, rendered server-side.
+    if (document.getElementById('full-label').checked) {
+      wrap.innerHTML = `<div class="label-grid full">${rows.map(t => `
+        <div class="label-card full">
+          <img class="roll-label" src="/qr/label/${encodeURIComponent(t.code)}.png?scale=1"
+               alt="Label ${escHtml(t.code)}" loading="lazy"/>
+        </div>`).join('')}</div>`;
+      return;
+    }
 
     wrap.innerHTML = `<div class="label-grid">${rows.map(t => `
       <div class="label-card">

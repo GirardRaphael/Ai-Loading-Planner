@@ -18,7 +18,7 @@ from core.optimizer import plan_load
 from core.output_format import format_loading_sheet
 from core.inventory_text_loader import load_inventory_records_from_text
 from core.agents import LoadingPlannerOrchestrator, required_products_for_plan
-from core import barcodes, database, qr_codes, qr_inventory
+from core import barcodes, database, labels, qr_codes, qr_inventory
 from core.qr_inventory import QRError
 
 app = FastAPI(title="LoadingPlanner AI", version="2.0")
@@ -851,6 +851,31 @@ async def qr_barcode_image(code: str, symbology: str = "code128", scale: float =
         content=png,
         media_type="image/png",
         headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+@app.get("/qr/label/{code}")
+async def qr_label_image(code: str, scale: float = 1.0, title: str = "PAPER ROLL"):
+    """A full print-ready roll label: specs, a real QR code and a real Code 128.
+
+    Both symbols are produced by the same libraries the scanner decodes, so a
+    label served here is guaranteed readable — unlike a hand-drawn mock-up.
+    """
+    clean = code[:-4] if code.lower().endswith(".png") else code
+    resolved = qr_inventory.resolve_scan(clean) or qr_inventory.normalize_code(clean)
+    tag = qr_inventory.get_tag(resolved) if resolved else None
+    if not tag:
+        raise HTTPException(status_code=404, detail=f"Unknown QR code: {clean}")
+    try:
+        png = labels.render_roll_label(tag, scale=scale, title=title)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return Response(
+        content=png,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=3600"},
     )
 
 

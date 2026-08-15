@@ -67,8 +67,13 @@ def is_printable_payload(value: str) -> bool:
     return bool(_CODE128_RE.match(str(value or "").strip()))
 
 
-def make_barcode_png(data: str, symbology: str = "code128", scale: float = 1.0) -> bytes:
-    """Render ``data`` as a 1D barcode PNG with its human-readable text."""
+def make_barcode_png(data: str, symbology: str = "code128", scale: float = 1.0,
+                     write_text: bool = True) -> bytes:
+    """Render ``data`` as a 1D barcode PNG.
+
+    ``write_text=False`` omits the human-readable line, for callers that place
+    their own caption and need the bars to fill the image exactly.
+    """
     available, message = generation_available()
     if not available:
         raise RuntimeError(message)
@@ -102,6 +107,9 @@ def make_barcode_png(data: str, symbology: str = "code128", scale: float = 1.0) 
     options = dict(_WRITER_OPTIONS)
     options["module_width"] = _WRITER_OPTIONS["module_width"] * factor
     options["module_height"] = _WRITER_OPTIONS["module_height"] * factor
+    if not write_text:
+        options["write_text"] = False
+        options["text_distance"] = 1.0
 
     buffer = io.BytesIO()
     symbol.write(buffer, options=options)

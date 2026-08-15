@@ -1,3 +1,39 @@
+[project]
+name = "loadplanner-pro"
+version = "2.0.0"
+description = "Container and railcar load planning with camera-driven QR/barcode inventory"
+requires-python = ">=3.11,<3.13"
+
+# Runtime set. Anything only used locally or by the .xls importer lives under
+# [project.optional-dependencies] and is imported lazily, so the serverless
+# bundle stays well inside the function size limit.
+dependencies = [
+    "fastapi",
+    "pydantic>=2",
+    "python-multipart",
+
+    # Smart Inventory QR — label rendering
+    "qrcode",
+    "pillow",
+    "python-barcode",
+
+    # Smart Inventory QR — camera frame decoding.
+    # zxing-cpp reads QR codes and every 1D symbology; opencv supplies image
+    # preprocessing and a QR-only fallback. headless = no GUI libs, far smaller.
+    "zxing-cpp",
+    "opencv-python-headless",
+    "numpy",
+]
+
+[project.optional-dependencies]
+dev = [
+    "uvicorn",
+    "pytest",
+    "httpx",
+    "pandas",
+    "xlrd",
+]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
@@ -5,3 +41,10 @@ testpaths = ["tests"]
 # The FastAPI instance Vercel should serve.
 [tool.vercel]
 entrypoint = "app.main:app"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["app", "core"]

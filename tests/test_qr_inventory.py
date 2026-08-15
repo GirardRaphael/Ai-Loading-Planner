@@ -14,7 +14,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from core import barcodes, database  # noqa: E402
+from core import barcodes, database, labels  # noqa: E402
 from core import qr_codes, qr_inventory  # noqa: E402
 from core.qr_inventory import QRError  # noqa: E402
 
@@ -414,3 +414,93 @@ def test_barcode_files_are_written_one_per_tag(qr_db, tmp_path):
     codes = [t["code"] for t in qr_inventory.list_tags(500)]
     written = barcodes.write_barcode_files(codes, out_dir=out)
     assert sorted(p.name for p in written) == sorted(f"{c}.png" for c in codes)
+
+
+# ── Printable roll labels ───────────────────────────────────────────────────
+#
+# The whole point of rendering labels server-side is that both symbols on them
+# come from the libraries the scanner decodes. These tests assert exactly that
+# round trip, which is what a hand-drawn or AI-generated mock-up cannot pass.
+
+def _skip_unless_label_stack():
+    if not labels.generation_available()[0] or not qr_codes.zxing_available():
+        pytest.skip("label rendering / zxing-cpp not installed")
+
+
+def test_rendered_label_carries_a_readable_qr_and_barcode(qr_db):
+    _skip_unless_label_stack()
+
+    code = _code_for("PAPER-A")
+    tag = qr_inventory.lookup(code)["product"]
+    png = labels.render_roll_label(tag)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+
+    symbols = qr_codes.decode_symbols_from_bytes(png, one_d=True)
+    formats = {s["format"] for s in symbols}
+    assert {s["value"] for s in symbols} == {code}
+    assert any("QR" in f for f in formats), formats
+    assert any("128" in f for f in formats), formats
+
+
+def test_rendered_label_survives_a_small_blurry_capture(qr_db):
+    """A phone photo of the label at 15% of frame, heavily defocused, still reads."""
+    _skip_unless_label_stack()
+    import cv2
+    import numpy as np
+
+    code = _code_for("PAPER-B")
+    png = labels.render_roll_label(qr_inventory.lookup(code)["product"])
+    label = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
+
+    frame_w, frame_h = 1920, 1080
+    scale = (frame_w * 0.15) / label.shape[1]
+    small = cv2.resize(label, (int(label.shape[1] * scale), int(label.shape[0] * scale)))
+    frame = np.full((frame_h, frame_w, 3), 205, np.uint8)
+    top, left = (frame_h - small.shape[0]) // 2, (frame_w - small.shape[1]) // 2
+    frame[top:top + small.shape[0], left:left + small.shape[1]] = small
+    frame = cv2.GaussianBlur(frame, (9, 9), 0)
+    jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes()
+
+    assert qr_codes.frame_sharpness(jpeg) < 30          # genuinely out of focus
+    assert code in {s["value"] for s in qr_codes.decode_symbols_from_bytes(jpeg, one_d=True)}
+
+
+def test_label_scales_without_losing_readability(qr_db):
+    _skip_unless_label_stack()
+
+    code = _code_for("PAPER-C")
+    tag = qr_inventory.lookup(code)["product"]
+    for scale in (0.6, 1.0, 2.0):
+        png = labels.render_roll_label(tag, scale=scale)
+        found = {s["value"] for s in qr_codes.decode_symbols_from_bytes(png, one_d=True)}
+        assert found == {code}, f"scale {scale} produced {found}"
+
+
+def test_label_shows_a_linked_supplier_barcode(qr_db):
+    _skip_unless_label_stack()
+
+    code = _code_for("PAPER-D")
+    qr_inventory.link_barcode(code, "4006381333931")
+    tag = qr_inventory.lookup(code)["product"]
+    png = labels.render_roll_label(tag)
+    # The label still encodes the tag's own code, not the supplier value.
+    assert {s["value"] for s in qr_codes.decode_symbols_from_bytes(png, one_d=True)} == {code}
+
+
+def test_label_needs_a_code(qr_db):
+    _skip_unless_label_stack()
+    with pytest.raises(ValueError, match="no code"):
+        labels.render_roll_label({"code": "", "label": "nameless"})
+
+
+def test_barcode_can_omit_its_caption(qr_db):
+    if not barcodes.generation_available()[0]:
+        pytest.skip("python-barcode not installed")
+
+    code = _code_for("PAPER-A")
+    with_text = barcodes.make_barcode_png(code, write_text=True)
+    without = barcodes.make_barcode_png(code, write_text=False)
+    assert without[:8] == b"\x89PNG\r\n\x1a\n"
+    assert without != with_text
+    if qr_codes.zxing_available():   # dropping the caption must not break the bars
+        assert qr_codes.decode_symbols_from_bytes(without, one_d=True)[0]["value"] == code

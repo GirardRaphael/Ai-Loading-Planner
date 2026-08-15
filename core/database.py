@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import secrets
 import sqlite3
 from datetime import date
@@ -10,7 +11,12 @@ from typing import Dict, List, Optional, Tuple
 
 from core.models import RollItem
 
-DB_PATH = Path(__file__).resolve().parent.parent / "data" / "loading_planner.db"
+# LP_DB_PATH lets a read-only host (Vercel and other serverless runtimes) point
+# the database at the only writable directory it has, normally /tmp.
+DB_PATH = Path(
+    os.environ.get("LP_DB_PATH")
+    or Path(__file__).resolve().parent.parent / "data" / "loading_planner.db"
+)
 
 
 def _connect() -> sqlite3.Connection:

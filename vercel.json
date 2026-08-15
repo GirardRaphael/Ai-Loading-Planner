@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app/main.py": {
+      "maxDuration": 30,
+      "excludeFiles": "{tests/**,docs/**,qr_codes/**,.qr_debug/**,data/**,**/*.xls,**/test_*.py,run_planner.py,generate_qr_codes.py,**/__pycache__/**}"
+    }
+  }
+}

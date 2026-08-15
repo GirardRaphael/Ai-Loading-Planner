@@ -1,28 +1,37 @@
 from datetime import date, datetime, timedelta
 from pathlib import Path
 import json
+import os
 import secrets
 import tempfile
 from typing import Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Depends, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-import pandas as pd
 
 from core.multi_planner import plan_multiple
 from core.equipment import CONTAINER_40FT, CONTAINER_53FT, WAGON_50FT
 from core.models import EquipmentProfile, RollItem
 from core.optimizer import plan_load
 from core.output_format import format_loading_sheet
-from core.inventory_loader import load_inventory_from_xls
 from core.inventory_text_loader import load_inventory_records_from_text
 from core.agents import LoadingPlannerOrchestrator, required_products_for_plan
-from core import database
+from core import barcodes, database, labels, qr_codes, qr_inventory
+from core.qr_inventory import QRError
 
 app = FastAPI(title="LoadingPlanner AI", version="2.0")
 database.init_db()
+qr_inventory.init_qr_schema()
+
+# On a serverless host every cold instance starts with an empty /tmp database, so
+# the demo would have nothing to scan. Opt in with LP_DEMO_SEED=1.
+if os.environ.get("LP_DEMO_SEED", "").strip() in ("1", "true", "yes"):
+    try:
+        qr_inventory.seed_demo_inventory()
+    except Exception:
+        pass  # a demo convenience must never stop the app from booting
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -194,6 +203,44 @@ class InventoryRecordRequest(BaseModel):
     qty_rolls: int
     weight_kg_per_roll: float
     weight_unit: str = "kg"
+
+
+class QRSyncRequest(BaseModel):
+    operator_pin: str = ""
+
+
+class QRTagRequest(BaseModel):
+    roll_id: str
+    lot: str = ""
+    order_no: str = ""
+    label: str = ""
+    category: str = ""
+    diameter_cm: float = 0.0
+    width_cm: float = 0.0
+    weight_kg_per_roll: float = 0.0
+    weight_unit: str = "kg"
+    received_date: str = ""
+    code: str = ""
+    barcode: str = ""
+
+
+class QRBarcodeLinkRequest(BaseModel):
+    barcode: str
+    operator_pin: str = ""
+
+
+class QRStockRequest(BaseModel):
+    code: str
+    type: str
+    quantity: int
+    operator_pin: str
+    note: str = ""
+
+
+class QRExportRequest(BaseModel):
+    operator_pin: str = ""
+    scale: int = 10
+    include_barcodes: bool = True
 
 
 # ─── Helper ──────────────────────────────────────────────────────────────────
@@ -543,6 +590,18 @@ async def generate_plans_from_db(
 async def import_inventory_xls(file: UploadFile = File(...), sheet_name: str = Form("Feuil1")):
     if not file.filename.lower().endswith(".xls"):
         raise HTTPException(status_code=400, detail="Only .xls files are supported.")
+
+    # pandas/xlrd weigh ~60 MB and are needed by this route alone — importing them
+    # lazily keeps the serverless bundle small and the app bootable without them.
+    try:
+        from core.inventory_loader import load_inventory_from_xls
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Spreadsheet import unavailable on this host ({exc}). "
+                   f"Install pandas and xlrd, or paste the inventory as text instead.",
+        )
+
     with tempfile.NamedTemporaryFile(suffix=".xls", delete=False) as tmp:
         contents = await file.read()
         tmp.write(contents)
@@ -667,6 +726,280 @@ async def delete_ready_plan(plan_id: int, _user=Depends(_require_admin)):
     return {"status": "success", "deleted_plan_id": plan_id}
 
 
+# ─── SMART INVENTORY QR ───────────────────────────────────────────────────────
+#
+# Chain: QR code → camera → SQLite lookup → stock IN/OUT → transaction history
+#        → dashboard metrics. Reads are open (same posture as /inventory_records);
+#        anything that mutates stock demands a valid operator PIN.
+
+def _authorize_floor_action(request: Request, operator_pin: str) -> str:
+    """Accept either an admin session token or a live operator PIN.
+
+    Returns the display name to journal against the movement.
+    """
+    # 403 rather than 401 on purpose: the shared fetch client treats 401 as an
+    # expired dashboard session and bounces to /login, which would throw a floor
+    # operator out of a half-finished load.
+    pin = (operator_pin or "").strip()
+    if pin:
+        operator = database.get_operator_by_pin(pin)
+        if operator:
+            return str(operator.get("operator_name") or "")
+        raise HTTPException(status_code=403, detail="Invalid operator PIN.")
+
+    token = request.headers.get("X-Auth-Token") or request.cookies.get("auth_token", "")
+    session = _get_session(token)
+    if session and session["role"] in ("admin", "dispatcher"):
+        return str(session.get("full_name") or session.get("username") or "admin")
+
+    raise HTTPException(status_code=403, detail="Operator PIN or admin session required.")
+
+
+@app.get("/qr/tags")
+async def qr_tags(limit: int = 500):
+    tags = qr_inventory.list_tags(limit)
+    generation_ok, generation_msg = qr_codes.generation_available()
+    barcode_ok, barcode_msg = barcodes.generation_available()
+    return {
+        "status": "success",
+        "tags": tags,
+        "count": len(tags),
+        "generation_available": generation_ok,
+        "generation_message": generation_msg,
+        "barcode_available": barcode_ok,
+        "barcode_message": barcode_msg,
+    }
+
+
+@app.get("/qr/capabilities")
+async def qr_capabilities():
+    """What the server can render and decode — the scanner UI adapts to this."""
+    qr_ok, qr_msg = qr_codes.generation_available()
+    bc_ok, bc_msg = barcodes.generation_available()
+    decode_ok, decode_msg = qr_codes.decoding_available()
+    engine = qr_codes.decoder_engine()
+    return {
+        "status": "success",
+        "qr_generation": {"available": qr_ok, "message": qr_msg},
+        "barcode_generation": {"available": bc_ok, "message": bc_msg, "symbologies": list(barcodes.SYMBOLOGIES)},
+        "decoding": {
+            "available": decode_ok,
+            "message": decode_msg,
+            "engine": engine,
+            "one_d": engine == "zxing-cpp",
+        },
+    }
+
+
+@app.post("/qr/tags/sync")
+async def qr_tags_sync(req: QRSyncRequest, request: Request):
+    _authorize_floor_action(request, req.operator_pin)
+    return {"status": "success", **qr_inventory.sync_tags_from_inventory()}
+
+
+@app.post("/qr/tags")
+async def qr_tag_create(req: QRTagRequest, _user=Depends(_require_admin)):
+    try:
+        tag = qr_inventory.create_tag(**req.dict())
+    except QRError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"status": "success", "tag": tag}
+
+
+@app.delete("/qr/tags/{code}")
+async def qr_tag_delete(code: str, _user=Depends(_require_admin)):
+    if not qr_inventory.delete_tag(code):
+        raise HTTPException(status_code=404, detail="QR tag not found.")
+    return {"status": "deleted", "code": qr_inventory.normalize_code(code)}
+
+
+@app.post("/qr/tags/{code}/barcode")
+async def qr_tag_link_barcode(code: str, req: QRBarcodeLinkRequest, request: Request):
+    """Attach a supplier's 1D barcode to a tag so scanning it resolves the product."""
+    _authorize_floor_action(request, req.operator_pin)
+    try:
+        tag = qr_inventory.link_barcode(code, req.barcode)
+    except QRError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"status": "success", "tag": tag}
+
+
+@app.delete("/qr/tags/{code}/barcode")
+async def qr_tag_unlink_barcode(code: str, request: Request, operator_pin: str = ""):
+    _authorize_floor_action(request, operator_pin)
+    try:
+        tag = qr_inventory.unlink_barcode(code)
+    except QRError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"status": "success", "tag": tag}
+
+
+@app.get("/qr/barcode/{code}")
+async def qr_barcode_image(code: str, symbology: str = "code128", scale: float = 1.0):
+    """Code 128 label carrying the same identifier as the tag's QR code."""
+    clean = code[:-4] if code.lower().endswith(".png") else code
+    resolved = qr_inventory.resolve_scan(clean) or qr_inventory.normalize_code(clean)
+    if not resolved:
+        raise HTTPException(status_code=400, detail="Invalid barcode payload.")
+    try:
+        png = barcodes.make_barcode_png(resolved, symbology=symbology, scale=scale)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return Response(
+        content=png,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+@app.get("/qr/label/{code}")
+async def qr_label_image(code: str, scale: float = 1.0, title: str = "PAPER ROLL"):
+    """A full print-ready roll label: specs, a real QR code and a real Code 128.
+
+    Both symbols are produced by the same libraries the scanner decodes, so a
+    label served here is guaranteed readable — unlike a hand-drawn mock-up.
+    """
+    clean = code[:-4] if code.lower().endswith(".png") else code
+    resolved = qr_inventory.resolve_scan(clean) or qr_inventory.normalize_code(clean)
+    tag = qr_inventory.get_tag(resolved) if resolved else None
+    if not tag:
+        raise HTTPException(status_code=404, detail=f"Unknown QR code: {clean}")
+    try:
+        png = labels.render_roll_label(tag, scale=scale, title=title)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return Response(
+        content=png,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
+@app.get("/qr/lookup")
+async def qr_lookup(code: str = ""):
+    """Resolve a scanned payload — QR code, Code 128 twin or linked supplier barcode.
+
+    Unknown payloads return found=false, never a 500.
+    """
+    return {"status": "success", **qr_inventory.lookup(code)}
+
+
+@app.post("/qr/stock")
+async def qr_stock(req: QRStockRequest, request: Request):
+    operator_name = _authorize_floor_action(request, req.operator_pin)
+    try:
+        result = qr_inventory.apply_movement(
+            code=req.code, movement_type=req.type, quantity=req.quantity,
+            operator_name=operator_name, note=req.note,
+        )
+    except QRError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"status": "success", **result}
+
+
+@app.get("/qr/transactions")
+async def qr_transactions(limit: int = 100, code: str = ""):
+    rows = qr_inventory.list_transactions(limit=limit, code=code)
+    return {"status": "success", "transactions": rows, "count": len(rows)}
+
+
+@app.get("/qr/metrics")
+async def qr_metrics():
+    return {"status": "success", "metrics": qr_inventory.metrics()}
+
+
+@app.get("/qr/image/{code}")
+async def qr_image(code: str, scale: int = 8, border: int = 2):
+    """PNG label for a tag. ``code`` may be given with or without a .png suffix."""
+    clean = qr_inventory.normalize_code(code[:-4] if code.lower().endswith(".png") else code)
+    if not qr_inventory.is_valid_code(clean):
+        raise HTTPException(status_code=400, detail="Invalid QR code.")
+    try:
+        png = qr_codes.make_qr_png(clean, scale=scale, border=border)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return Response(
+        content=png,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+@app.post("/qr/decode")
+async def qr_decode(frame: UploadFile = File(...), one_d: bool = True):
+    """Server-side decoding for browsers without a native BarcodeDetector.
+
+    Reads QR codes and, when zxing-cpp is installed, every 1D symbology too.
+    Payloads are returned verbatim — resolution to a tag happens in /qr/lookup.
+
+    Set ``LP_QR_DEBUG_DIR`` to have every received frame written to disk next to
+    its decode result — the fastest way to see what the camera actually sends
+    when a label refuses to scan.
+    """
+    payload = await frame.read()
+    try:
+        symbols = qr_codes.decode_symbols_from_bytes(payload, one_d=one_d)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+    debug_dir = os.environ.get("LP_QR_DEBUG_DIR", "").strip()
+    if debug_dir:
+        qr_codes.dump_debug_frame(Path(debug_dir), payload, symbols)
+
+    # When nothing decoded, tell the operator *why* — a soft frame and a frame
+    # with no label in it need opposite corrections, and guessing wastes minutes.
+    sharpness = 0.0 if symbols else qr_codes.frame_sharpness(payload)
+
+    return {
+        "status": "success",
+        "engine": qr_codes.decoder_engine(),
+        "symbols": symbols,
+        "codes": [s["value"] for s in symbols],
+        "code": symbols[0]["value"] if symbols else None,
+        "format": symbols[0]["format"] if symbols else None,
+        "sharpness": sharpness,
+    }
+
+
+@app.post("/qr/export")
+async def qr_export(req: QRExportRequest, request: Request):
+    """Write one QR PNG per tag into ``qr_codes/`` (plus barcodes) for printing."""
+    _authorize_floor_action(request, req.operator_pin)
+    tags = qr_inventory.list_tags(5000)
+    if not tags:
+        raise HTTPException(status_code=400, detail="No QR tags yet — sync tags from inventory first.")
+
+    codes = [t["code"] for t in tags]
+    try:
+        written = qr_codes.write_qr_files(codes, scale=req.scale)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+    barcodes_written: List = []
+    barcode_error = ""
+    if req.include_barcodes:
+        try:
+            barcodes_written = barcodes.write_barcode_files(codes)
+        except (RuntimeError, ValueError) as exc:
+            barcode_error = str(exc)
+
+    return {
+        "status": "success",
+        "written": len(written),
+        "directory": str(qr_codes.QR_DIR),
+        "files": [p.name for p in written],
+        "barcodes_written": len(barcodes_written),
+        "barcode_directory": str(barcodes.BARCODE_DIR),
+        "barcode_error": barcode_error,
+    }
+
+
 # ─── STATIC FILE ROUTES ───────────────────────────────────────────────────────
 
 def _html(name: str):
@@ -716,6 +1049,11 @@ async def serve_reports():
 @app.get("/settings")
 async def serve_settings():
     return _html("settings.html")
+
+
+@app.get("/qr-labels")
+async def serve_qr_labels():
+    return _html("qr_labels.html")
 
 
 app.mount("/", StaticFiles(directory=str(STATIC_DIR), html=True), name="static")

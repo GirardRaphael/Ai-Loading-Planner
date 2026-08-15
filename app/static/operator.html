@@ -67,7 +67,107 @@
     .ready-item-body { flex:1;min-width:0; }
     .ready-item-num { font-weight:700;font-size:.9rem;color:var(--text); }
     .ready-item-sub { font-size:.73rem;color:var(--text-muted);margin-top:1px; }
-    @media(max-width:480px) { .op-main { padding:12px; } .pin-keypad { gap:6px; } }
+    /* ── Smart Inventory QR — scanner overlay ─────────────────── */
+    .scan-overlay { position:fixed;inset:0;background:rgba(2,6,23,.82);z-index:300;display:none;align-items:flex-start;justify-content:center;padding:16px;overflow-y:auto;backdrop-filter:blur(2px); }
+    .scan-overlay.open { display:flex; }
+    .scan-panel { background:var(--surface);border-radius:var(--r-xl);width:100%;max-width:680px;box-shadow:var(--shadow-lg);overflow:hidden;margin:auto; }
+    .scan-head { background:linear-gradient(135deg,#1e293b,#0f172a);padding:16px 18px;display:flex;align-items:center;gap:12px;color:white; }
+    .scan-head h2 { font-size:1rem;font-weight:700; }
+    .scan-head p  { font-size:.74rem;color:#94a3b8;margin-top:2px; }
+    .scan-icon-btn { width:32px;height:32px;border-radius:var(--r);border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:white;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:background var(--t); }
+    .scan-icon-btn:hover { background:rgba(255,255,255,.2); }
+    .scan-icon-btn.on { background:var(--primary-light);border-color:var(--primary-light); }
+    .scan-icon-btn svg { width:16px;height:16px; }
+    .scan-tabs { display:flex;gap:4px;padding:8px 12px;background:var(--surface-2);border-bottom:1px solid var(--border); }
+    .scan-tab { padding:5px 14px;border-radius:var(--r);font-size:.8rem;font-weight:600;border:none;cursor:pointer;background:transparent;color:var(--text-muted);transition:all var(--t); }
+    .scan-tab.on { background:var(--surface);color:var(--text);box-shadow:var(--shadow-sm); }
+    .scan-body { padding:14px 16px 18px;max-height:calc(100vh - 190px);overflow-y:auto; }
+
+    .cam-stage { position:relative;background:#0b1220;border-radius:var(--r-lg);overflow:hidden;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center; }
+    .cam-stage video { width:100%;height:100%;object-fit:cover;display:block; }
+    .cam-placeholder { position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#64748b;font-size:.84rem;text-align:center;padding:20px; }
+    .cam-placeholder svg { width:34px;height:34px;color:#334155; }
+    .cam-reticle { position:absolute;inset:0;pointer-events:none;display:none; }
+    .cam-stage.live .cam-reticle { display:block; }
+    .cam-reticle::before { content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:62%;aspect-ratio:1;border:2px solid rgba(20,184,166,.9);border-radius:14px;box-shadow:0 0 0 2000px rgba(2,6,23,.35); }
+    .cam-scanline { position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:62%;aspect-ratio:1;display:none;overflow:hidden;border-radius:14px;pointer-events:none; }
+    .cam-stage.live .cam-scanline { display:block; }
+    .cam-scanline::after { content:'';position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,#14b8a6,transparent);animation:scanSweep 2.1s ease-in-out infinite; }
+    @keyframes scanSweep { 0%{top:4%} 50%{top:94%} 100%{top:4%} }
+    .cam-status { position:absolute;left:10px;bottom:10px;right:10px;background:rgba(2,6,23,.72);color:#e2e8f0;font-size:.72rem;padding:6px 10px;border-radius:var(--r);display:flex;align-items:center;gap:6px; }
+    .cam-status .dot { width:7px;height:7px;border-radius:50%;background:#64748b;flex-shrink:0; }
+    .cam-status.live .dot { background:#22c55e;animation:pulseDot 1.4s ease-in-out infinite; }
+    @keyframes pulseDot { 50%{opacity:.3} }
+
+    .cam-focus { position:absolute;left:10px;top:10px;right:10px;display:flex;align-items:center;gap:8px;background:rgba(2,6,23,.72);padding:5px 10px;border-radius:var(--r);font-size:.68rem;color:#cbd5e1;text-transform:uppercase;letter-spacing:.05em;font-weight:600; }
+    .cam-focus-bar { flex:1;height:5px;background:rgba(255,255,255,.15);border-radius:var(--r-full);overflow:hidden; }
+    .cam-focus-fill { height:100%;width:0;border-radius:var(--r-full);background:#ef4444;transition:width .25s,background .25s; }
+    .cam-focus-fill.soft { background:#f59e0b; }
+    .cam-focus-fill.sharp { background:#22c55e; }
+    .cam-controls { display:flex;flex-wrap:wrap;gap:8px;margin-top:12px; }
+    .manual-row { display:flex;gap:8px;margin-top:10px; }
+    .manual-row .form-input { flex:1; }
+
+    .cam-settings { margin-top:12px;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface-2);padding:14px; }
+    .cam-settings h4 { font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);margin-bottom:10px; }
+    .cam-set-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px; }
+    .cam-set-grid .form-group { margin-bottom:0; }
+    .cam-set-grid .form-label { font-size:.72rem;margin-bottom:4px; }
+    .cam-set-grid .form-input, .cam-set-grid .form-select { padding:7px 10px;font-size:.82rem; }
+    .cam-toggles { display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border); }
+    .cam-toggle { display:flex;align-items:center;gap:6px;font-size:.8rem;color:var(--text-secondary);cursor:pointer;user-select:none; }
+    .cam-toggle input { width:15px;height:15px;accent-color:var(--primary);cursor:pointer; }
+    .cam-set-actions { display:flex;gap:8px;margin-top:12px; }
+    .range-value { font-size:.72rem;color:var(--text-muted);float:right;font-weight:600; }
+
+    .prod-card { margin-top:14px;border:1px solid var(--border);border-radius:var(--r-lg);overflow:hidden;animation:scanPop 220ms ease; }
+    @keyframes scanPop { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:none} }
+    .prod-head { padding:14px 16px;background:var(--primary-pale);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px; }
+    .prod-code { font-family:'Cascadia Mono',Consolas,monospace;font-size:.9rem;font-weight:700;color:var(--primary);background:var(--surface);border:1px solid var(--primary-light);padding:4px 10px;border-radius:var(--r);flex-shrink:0; }
+    .prod-name { font-weight:700;font-size:.92rem;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+    .prod-sub  { font-size:.73rem;color:var(--text-muted);margin-top:1px; }
+    .prod-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:1px;background:var(--border); }
+    .prod-cell { background:var(--surface);padding:10px 12px; }
+    .prod-cell-label { font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted); }
+    .prod-cell-value { font-size:.9rem;font-weight:600;color:var(--text);margin-top:3px; }
+    .prod-cell-value.big { font-size:1.3rem;font-weight:700; }
+    .prod-barcode { padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--border);text-align:center; }
+    .prod-barcode img { max-width:100%;height:auto;max-height:74px;image-rendering:crisp-edges; }
+    .bc-linked { margin-top:4px;font-size:.74rem;color:var(--text-muted);display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap; }
+    .bc-linked code { font-family:'Cascadia Mono',Consolas,monospace;color:var(--text);background:var(--surface-2);padding:1px 6px;border-radius:var(--r-sm); }
+    .prod-actions { padding:14px 16px;background:var(--surface-2);border-top:1px solid var(--border);display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end; }
+    .qty-field { width:110px; }
+    .qty-field .form-label { font-size:.72rem;margin-bottom:4px; }
+    .prod-history { border-top:1px solid var(--border);background:var(--surface); }
+    .prod-history-row { display:flex;align-items:center;gap:10px;padding:8px 16px;font-size:.76rem;border-bottom:1px solid var(--border); }
+    .prod-history-row:last-child { border-bottom:none; }
+
+    .scan-alert { margin-top:14px;display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:var(--r-lg);font-size:.84rem;border:1px solid transparent; }
+    .scan-alert svg { width:18px;height:18px;flex-shrink:0;margin-top:1px; }
+    .scan-alert.err  { background:var(--danger-bg);color:var(--danger-text);border-color:#fecaca; }
+    .scan-alert.ok   { background:var(--success-bg);color:var(--success-text);border-color:#a7f3d0; }
+    .scan-alert.warn { background:var(--warning-bg);color:var(--warning-text);border-color:#fde68a; }
+
+    .qr-kpis { display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px; }
+    .qr-kpi { border:1px solid var(--border);border-radius:var(--r-lg);padding:12px 14px;background:var(--surface); }
+    .qr-kpi-label { font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted); }
+    .qr-kpi-value { font-size:1.5rem;font-weight:700;color:var(--text);line-height:1.1;margin-top:4px; }
+    .qr-kpi-sub { font-size:.72rem;color:var(--text-muted);margin-top:2px; }
+
+    .tx-table { width:100%;border-collapse:collapse;font-size:.78rem; }
+    .tx-table th { text-align:left;padding:8px 10px;font-size:.66rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);background:var(--surface-2);border-bottom:1px solid var(--border);white-space:nowrap; }
+    .tx-table td { padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap; }
+    .tx-table tr:last-child td { border-bottom:none; }
+
+    .scan-fab { display:flex;align-items:center;gap:6px; }
+
+    @media(max-width:480px) {
+      .op-main { padding:12px; } .pin-keypad { gap:6px; }
+      .scan-overlay { padding:0; }
+      .scan-panel { border-radius:0;min-height:100vh; }
+      .scan-body { max-height:none; }
+      .cam-stage { aspect-ratio:3/4; }
+    }
   </style>
 </head>
 <body>
@@ -80,6 +180,10 @@
       <h1>Operator Station</h1>
       <p id="op-header-sub">Authenticate to begin loading</p>
     </div>
+    <button class="btn btn-accent btn-sm scan-fab" id="header-scan-btn" onclick="openScanner('inventory')" style="display:none">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="4" height="4"/><rect x="13" y="13" width="4" height="4"/><path d="M13 7h4v2M7 13h2v4"/></svg>
+      Scan QR
+    </button>
     <a href="/dashboard" class="btn btn-ghost btn-sm" style="color:rgba(255,255,255,.7)">Dashboard</a>
   </header>
 
@@ -197,7 +301,11 @@
         <div class="section-head">
           <div class="section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div>
           <h3>Roll Pick List — Load in Order</h3>
-          <div style="margin-left:auto;font-size:.78rem;color:var(--text-muted)" id="check-counter">0 / 0</div>
+          <button class="btn btn-primary btn-sm scan-fab" style="margin-left:auto" onclick="openScanner('pick')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M3 12h18"/></svg>
+            Scan to Verify
+          </button>
+          <div style="font-size:.78rem;color:var(--text-muted)" id="check-counter">0 / 0</div>
         </div>
         <div class="checklist-wrap" id="checklist"></div>
       </div>
@@ -227,11 +335,200 @@
   </div>
 </div>
 
+<!-- ══ Smart Inventory QR — camera scanner ══════════════════════════════════ -->
+<div class="scan-overlay" id="scan-overlay">
+  <div class="scan-panel">
+    <header class="scan-head">
+      <div style="flex:1;min-width:0">
+        <h2 id="scan-title">Inventory Scan</h2>
+        <p id="scan-subtitle">Point the camera at a roll label</p>
+      </div>
+      <button class="scan-icon-btn" id="cam-settings-btn" onclick="toggleCamSettings()" title="Camera settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+      <button class="scan-icon-btn" onclick="closeScanner()" title="Close scanner">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </header>
+
+    <div class="scan-tabs">
+      <button class="scan-tab on" id="scan-tab-btn-scan" onclick="switchScanTab('scan')">Scan</button>
+      <button class="scan-tab" id="scan-tab-btn-history" onclick="switchScanTab('history')">History</button>
+      <button class="scan-tab" id="scan-tab-btn-board" onclick="switchScanTab('board')">Dashboard</button>
+    </div>
+
+    <div class="scan-body">
+      <!-- ── Scan tab ────────────────────────────────────────── -->
+      <div id="scan-tab-scan">
+        <div class="cam-stage" id="cam-stage">
+          <video id="cam-video" playsinline muted></video>
+          <div class="cam-reticle"></div>
+          <div class="cam-scanline"></div>
+          <div class="cam-placeholder" id="cam-placeholder">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span>Camera is off — press <strong>Start Camera</strong></span>
+          </div>
+          <div class="cam-focus" id="cam-focus" style="display:none">
+            <span id="cam-focus-label">focus</span>
+            <div class="cam-focus-bar"><div class="cam-focus-fill" id="cam-focus-fill"></div></div>
+          </div>
+          <div class="cam-status" id="cam-status"><span class="dot"></span><span id="cam-status-text">Camera off</span></div>
+        </div>
+
+        <div class="cam-controls">
+          <button class="btn btn-primary" id="cam-start-btn" onclick="toggleCamera()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span id="cam-start-label">Start Camera</span>
+          </button>
+          <button class="btn btn-secondary" id="cam-torch-btn" onclick="toggleTorch()" style="display:none">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            Torch
+          </button>
+          <button class="btn btn-secondary" onclick="rescanSameCode()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            Rescan
+          </button>
+          <label class="btn btn-secondary" for="cam-upload" style="cursor:pointer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            Upload Image
+          </label>
+          <input type="file" id="cam-upload" accept="image/*" hidden onchange="decodeUploadedImage(this)"/>
+        </div>
+
+        <div class="manual-row">
+          <input class="form-input" id="manual-code" placeholder="Handheld scanner or keyboard — e.g. LP-0001"
+                 autocomplete="off" onkeydown="if(event.key==='Enter')manualLookup()"/>
+          <button class="btn btn-secondary" onclick="manualLookup()">Look Up</button>
+        </div>
+        <div style="font-size:.72rem;color:var(--text-muted);margin-top:6px">
+          A USB/Bluetooth barcode gun types into this box — focus it and pull the trigger.
+        </div>
+
+        <div class="scan-alert err" id="cam-error" style="display:none">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>
+          <span id="cam-error-text"></span>
+        </div>
+
+        <!-- Camera settings -->
+        <div class="cam-settings" id="cam-settings" style="display:none">
+          <h4>Camera Settings</h4>
+          <div class="cam-set-grid">
+            <div class="form-group">
+              <label class="form-label" for="set-device">Camera</label>
+              <select class="form-select" id="set-device" onchange="onCamSettingChange('restart')">
+                <option value="">Automatic</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="set-facing">Preferred Lens</label>
+              <select class="form-select" id="set-facing" onchange="onCamSettingChange('restart')">
+                <option value="environment">Rear / back camera</option>
+                <option value="user">Front / selfie camera</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="set-resolution">Resolution</label>
+              <select class="form-select" id="set-resolution" onchange="onCamSettingChange('restart')">
+                <option value="640x480">640 × 480 — fastest</option>
+                <option value="1280x720">1280 × 720 — balanced</option>
+                <option value="1920x1080">1920 × 1080 — sharpest</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="set-symbologies">Symbologies</label>
+              <select class="form-select" id="set-symbologies" onchange="onCamSettingChange('restart')">
+                <option value="both">QR codes + barcodes</option>
+                <option value="qr">QR codes only</option>
+                <option value="oned">Barcodes only (1D)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="set-engine">Decoder</label>
+              <select class="form-select" id="set-engine" onchange="onCamSettingChange('restart')">
+                <option value="auto">Automatic</option>
+                <option value="native">Browser (BarcodeDetector)</option>
+                <option value="server">Server (zxing / OpenCV)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="set-interval">Scan Rate <span class="range-value" id="set-interval-val"></span></label>
+              <input class="form-input" type="range" id="set-interval" min="100" max="1000" step="50" oninput="onCamSettingChange('retime')"/>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="set-cooldown">Duplicate Lock <span class="range-value" id="set-cooldown-val"></span></label>
+              <input class="form-input" type="range" id="set-cooldown" min="500" max="10000" step="250" oninput="onCamSettingChange('live')"/>
+            </div>
+            <div class="form-group" id="set-zoom-group" style="display:none">
+              <label class="form-label" for="set-zoom">Zoom <span class="range-value" id="set-zoom-val"></span></label>
+              <input class="form-input" type="range" id="set-zoom" min="1" max="5" step="0.1" oninput="onCamSettingChange('live')"/>
+            </div>
+          </div>
+          <div class="cam-toggles">
+            <label class="cam-toggle"><input type="checkbox" id="set-torch" onchange="onCamSettingChange('live')"/> Torch</label>
+            <label class="cam-toggle"><input type="checkbox" id="set-beep" onchange="onCamSettingChange('live')"/> Beep on scan</label>
+            <label class="cam-toggle"><input type="checkbox" id="set-vibrate" onchange="onCamSettingChange('live')"/> Vibrate</label>
+            <label class="cam-toggle"><input type="checkbox" id="set-mirror" onchange="onCamSettingChange('live')"/> Mirror preview</label>
+            <label class="cam-toggle"><input type="checkbox" id="set-autolookup" onchange="onCamSettingChange('live')"/> Auto look-up</label>
+          </div>
+          <div class="cam-set-actions">
+            <button class="btn btn-secondary btn-sm" onclick="restartCamera()">Restart Camera</button>
+            <button class="btn btn-ghost btn-sm" onclick="resetCamSettings()">Reset Defaults</button>
+            <span style="margin-left:auto;font-size:.72rem;color:var(--text-muted);align-self:center" id="cam-engine-note"></span>
+          </div>
+        </div>
+
+        <!-- Result -->
+        <div id="scan-result"></div>
+      </div>
+
+      <!-- ── History tab ─────────────────────────────────────── -->
+      <div id="scan-tab-history" style="display:none">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+          <div style="font-size:.82rem;font-weight:600;color:var(--text)">Stock Movement History</div>
+          <button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="loadTransactions()">Refresh</button>
+        </div>
+        <div style="border:1px solid var(--border);border-radius:var(--r-lg);overflow:auto;max-height:52vh">
+          <table class="tx-table">
+            <thead><tr><th>Date / Time</th><th>Code</th><th>Product</th><th>Type</th><th>Qty</th><th>Stock After</th><th>Operator</th></tr></thead>
+            <tbody id="tx-body"><tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:20px">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ── Dashboard tab ───────────────────────────────────── -->
+      <div id="scan-tab-board" style="display:none">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+          <div style="font-size:.82rem;font-weight:600;color:var(--text)">QR Inventory Indicators</div>
+          <button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="loadQrMetrics()">Refresh</button>
+        </div>
+        <div class="qr-kpis" id="qr-kpis"></div>
+        <div id="qr-untagged" style="margin-top:12px"></div>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+          <a class="btn btn-secondary btn-sm" href="/qr-labels" target="_blank">Open QR Label Sheet</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script src="/js/api.js"></script>
+<script src="/js/qr-scanner.js"></script>
 <script>
   let _pin = '', _operator = null, _plan = null;
   let _checkedItems = new Set(), _startedAt = null;
   let _readyPlans = [];
+
+  // Smart Inventory QR state
+  let _scanMode = 'inventory';          // 'inventory' = stock IN/OUT, 'pick' = verify pick list
+  let _scanTab = 'scan';
+  let _lastScan = null;                 // last successful /qr/lookup payload
+  let _lastScanFormat = '';             // symbology of the last resolved scan
+  let _lastRawScan = null;              // last decoded payload, resolved or not
+  let _unlinkedPayload = null;          // unknown barcode awaiting a link to a tag
+  let _pendingLinkTarget = '';          // tag the operator wants the next unknown symbol linked to
+  let _pickRolls = [];                  // pick list in display order
+  let _pickIndexByRoll = new Map();     // normalized roll key → pick line indexes
+  let _camSettingsTimer = null;
 
   function pinKey(d) {
     if (_pin.length >= 4) return;
@@ -260,6 +557,7 @@
     document.getElementById('pin-screen').style.display = 'none';
     document.getElementById('container-screen').style.display = 'block';
     document.getElementById('complete-bar').style.display = 'none';
+    document.getElementById('header-scan-btn').style.display = '';
     document.getElementById('lookup-error').style.display = 'none';
     document.getElementById('lookup-input').value = '';
     setTimeout(() => document.getElementById('lookup-input').focus(), 80);
@@ -356,6 +654,7 @@
     document.getElementById('container-screen').style.display = 'none';
     document.getElementById('plan-view').style.display = 'block';
     document.getElementById('complete-bar').style.display = 'flex';
+    document.getElementById('header-scan-btn').style.display = '';
     _checkedItems.clear();
 
     // Container number
@@ -427,6 +726,8 @@
       el.innerHTML = '<div style="padding:16px;text-align:center;color:var(--text-muted);font-size:.84rem">No roll placement data. Generate and confirm a plan first.</div>';
       updateProgress(0, 0);
       _pickListTotal = 0;
+      _pickRolls = [];
+      _pickIndexByRoll.clear();
       return;
     }
     const laneOrder = {L:0, C:1, R:2};
@@ -437,6 +738,17 @@
       return (a.level||1) - (b.level||1);
     });
     _pickListTotal = sorted.length;
+
+    // Index the pick list by roll key so a scanned QR can tick the right line.
+    _pickRolls = sorted;
+    _pickIndexByRoll.clear();
+    sorted.forEach((r, i) => {
+      const key = normalizeRollKey(r.roll_id);
+      if (!key) return;
+      if (!_pickIndexByRoll.has(key)) _pickIndexByRoll.set(key, []);
+      _pickIndexByRoll.get(key).push(i);
+    });
+
     el.innerHTML = sorted.map((r, i) => {
       const num = i + 1;
       const baseId = String(r.roll_id||'').split('|')[0].trim();
@@ -506,6 +818,9 @@
       });
       Toast.success('Load completed!');
       localStorage.removeItem('active_loading_plan');
+      // The pick list is about to be replaced — drop the scan index with it.
+      closeScanner();
+      _pickRolls = []; _pickIndexByRoll.clear(); _pickListTotal = 0; _checkedItems.clear();
       document.getElementById('plan-view').innerHTML=`
         <div style="text-align:center;padding:48px 24px">
           <div style="width:64px;height:64px;background:var(--success-bg);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 16px">
@@ -523,12 +838,15 @@
   }
 
   function signOut() {
+    closeScanner();
     _pin=''; _operator=null; _plan=null; _readyPlans=[]; _checkedItems.clear(); _startedAt=null; updateDots();
+    _pickRolls=[]; _pickIndexByRoll.clear();
     document.getElementById('pin-error').style.display='none';
     document.getElementById('pin-screen').style.display='block';
     document.getElementById('container-screen').style.display='none';
     document.getElementById('plan-view').style.display='none';
     document.getElementById('complete-bar').style.display='none';
+    document.getElementById('header-scan-btn').style.display='none';
     document.getElementById('op-header-sub').textContent='Authenticate to begin loading';
   }
 
@@ -546,7 +864,658 @@
     } catch { localStorage.removeItem('active_operator'); }
   })();
 
+  // ══════════════════════════════════════════════════════════════════════════
+  //  SMART INVENTORY QR — camera scanner, stock movements, history, dashboard
+  //  Chain: QR → camera → SQLite → product sheet → IN/OUT → history → metrics
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /** Pick-list roll ids arrive as "PRODUCT|note" or "PRODUCT#3" — reduce to the product key. */
+  function normalizeRollKey(value) {
+    return String(value || '').split('|')[0].trim().replace(/#\d+$/, '').trim().toUpperCase();
+  }
+
+  /** SQLite writes CURRENT_TIMESTAMP in UTC; render it on the operator's clock. */
+  function fmtStamp(value) {
+    if (!value) return '—';
+    const iso = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value) ? value.replace(' ', 'T') + 'Z' : value;
+    const d = new Date(iso);
+    return isNaN(d) ? String(value) : d.toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' });
+  }
+
+  // ── Open / close ──────────────────────────────────────────────────────────
+  function openScanner(mode = 'inventory') {
+    if (!_operator) { Toast.warning('Sign in with your PIN first'); return; }
+    if (mode === 'pick' && !_pickRolls.length) { Toast.warning('Load a container plan first'); return; }
+
+    _scanMode = mode;
+    document.getElementById('scan-title').textContent =
+      mode === 'pick' ? 'Scan to Verify Rolls' : 'Inventory Scan';
+    document.getElementById('scan-subtitle').textContent = mode === 'pick'
+      ? 'Each scanned QR or barcode ticks off its line on the pick list'
+      : 'Scan a QR code or barcode to view stock and record a movement';
+    document.getElementById('scan-overlay').classList.add('open');
+
+    initCamSettingsUI();
+    switchScanTab('scan');
+    clearScanResult();
+    startCamera();
+  }
+
+  function closeScanner() {
+    QRScanner.stop();
+    updateCameraUI();
+    document.getElementById('scan-overlay')?.classList.remove('open');
+  }
+
+  function switchScanTab(tab) {
+    _scanTab = tab;
+    ['scan', 'history', 'board'].forEach(t => {
+      document.getElementById(`scan-tab-${t}`).style.display = t === tab ? '' : 'none';
+      document.getElementById(`scan-tab-btn-${t}`).classList.toggle('on', t === tab);
+    });
+    if (tab === 'history') loadTransactions();
+    if (tab === 'board') loadQrMetrics();
+  }
+
+  // ── Camera control ────────────────────────────────────────────────────────
+  async function startCamera() {
+    setCamError('');
+    const ok = await QRScanner.start({
+      video: document.getElementById('cam-video'),
+      onDetect: onCodeDetected,
+      onStatus: setCamStatus,
+      onError: (msg) => { setCamError(msg); updateCameraUI(); },
+      onQuality: setCamFocus,
+    });
+    updateCameraUI();
+    if (ok) { await refreshDeviceList(); syncCapabilityControls(); }
+  }
+
+  function toggleCamera() {
+    if (QRScanner.isRunning()) { QRScanner.stop(); updateCameraUI(); hideCamFocus(); setCamStatus('Camera off'); }
+    else startCamera();
+  }
+
+  async function restartCamera() {
+    if (!QRScanner.isRunning()) { await startCamera(); return; }
+    await QRScanner.restart();
+    updateCameraUI();
+    syncCapabilityControls();
+  }
+
+  function updateCameraUI() {
+    const live = QRScanner.isRunning();
+    document.getElementById('cam-stage').classList.toggle('live', live);
+    document.getElementById('cam-status').classList.toggle('live', live);
+    document.getElementById('cam-placeholder').style.display = live ? 'none' : '';
+    document.getElementById('cam-start-label').textContent = live ? 'Stop Camera' : 'Start Camera';
+    document.getElementById('cam-start-btn').className = live ? 'btn btn-secondary' : 'btn btn-primary';
+    paintTorchButton();
+    document.getElementById('cam-engine-note').textContent = live
+      ? `Decoder: ${QRScanner.engineLabel()} · ${QRScanner.activeCameraLabel()}`
+      : '';
+  }
+
+  function setCamStatus(text) { document.getElementById('cam-status-text').textContent = text; }
+
+  /** Live focus meter — a fixed-focus webcam is sharp at roughly 40-60 cm, not closer. */
+  function setCamFocus(sharpness) {
+    const wrap = document.getElementById('cam-focus');
+    const fill = document.getElementById('cam-focus-fill');
+    const label = document.getElementById('cam-focus-label');
+    wrap.style.display = 'flex';
+    // 150+ is comfortably sharp; clamp so the bar stays readable.
+    fill.style.width = Math.min(100, Math.round(sharpness / 150 * 100)) + '%';
+    fill.className = 'cam-focus-fill' + (sharpness >= 80 ? ' sharp' : sharpness >= 30 ? ' soft' : '');
+    label.textContent = sharpness >= 80 ? 'focus ok' : sharpness >= 30 ? 'focus soft' : 'too blurry';
+  }
+
+  function hideCamFocus() { document.getElementById('cam-focus').style.display = 'none'; }
+
+  function setCamError(message) {
+    const box = document.getElementById('cam-error');
+    document.getElementById('cam-error-text').textContent = message || '';
+    box.style.display = message ? 'flex' : 'none';
+  }
+
+  async function toggleTorch() {
+    const next = !QRScanner.loadSettings().torch;
+    QRScanner.saveSettings({ torch: next });
+    document.getElementById('set-torch').checked = next;
+    await QRScanner.applyTrackSettings();
+    paintTorchButton();
+    Toast.info(next ? 'Torch on' : 'Torch off');
+  }
+
+  function paintTorchButton() {
+    const btn = document.getElementById('cam-torch-btn');
+    const on = !!QRScanner.loadSettings().torch;
+    btn.className = on ? 'btn btn-accent' : 'btn btn-secondary';
+    btn.style.display = QRScanner.isRunning() && QRScanner.capabilities().torch ? '' : 'none';
+  }
+
+  function rescanSameCode() {
+    QRScanner.resetLock();
+    clearScanResult();
+    setCamStatus(QRScanner.isRunning() ? 'Ready — present the next label' : 'Camera off');
+  }
+
+  // ── Camera settings ───────────────────────────────────────────────────────
+  function toggleCamSettings() {
+    const panel = document.getElementById('cam-settings');
+    const open = panel.style.display !== 'none';
+    panel.style.display = open ? 'none' : '';
+    document.getElementById('cam-settings-btn').classList.toggle('on', !open);
+    if (!open) refreshDeviceList();
+  }
+
+  function initCamSettingsUI() {
+    const s = QRScanner.loadSettings();
+    document.getElementById('set-facing').value = s.facingMode;
+    document.getElementById('set-resolution').value = s.resolution;
+    document.getElementById('set-symbologies').value = s.symbologies;
+    document.getElementById('set-engine').value = s.engine;
+    document.getElementById('set-interval').value = s.scanIntervalMs;
+    document.getElementById('set-cooldown').value = s.cooldownMs;
+    document.getElementById('set-zoom').value = s.zoom > 0 ? s.zoom : 1;
+    document.getElementById('set-torch').checked = !!s.torch;
+    document.getElementById('set-beep').checked = !!s.beep;
+    document.getElementById('set-vibrate').checked = !!s.vibrate;
+    document.getElementById('set-mirror').checked = !!s.mirror;
+    document.getElementById('set-autolookup').checked = !!s.autoLookup;
+    updateRangeLabels();
+    refreshDeviceList();
+  }
+
+  async function refreshDeviceList() {
+    const select = document.getElementById('set-device');
+    const devices = await QRScanner.listDevices();
+    const current = QRScanner.loadSettings().deviceId;
+    select.innerHTML = '<option value="">Automatic</option>' +
+      devices.map(d => `<option value="${escHtml(d.deviceId)}">${escHtml(d.label)}</option>`).join('');
+    select.value = devices.some(d => d.deviceId === current) ? current : '';
+  }
+
+  function syncCapabilityControls() {
+    const caps = QRScanner.capabilities();
+    const zoomGroup = document.getElementById('set-zoom-group');
+    if (caps.zoom) {
+      const zoom = document.getElementById('set-zoom');
+      zoom.min = caps.zoom.min;
+      zoom.max = caps.zoom.max;
+      zoom.step = caps.zoom.step || 0.1;
+      const stored = QRScanner.loadSettings().zoom;
+      zoom.value = stored > 0 ? Math.min(caps.zoom.max, Math.max(caps.zoom.min, stored)) : caps.zoom.min;
+      zoomGroup.style.display = '';
+    } else {
+      zoomGroup.style.display = 'none';
+    }
+    document.getElementById('set-torch').disabled = !caps.torch;
+    updateRangeLabels();
+    updateCameraUI();
+  }
+
+  function updateRangeLabels() {
+    document.getElementById('set-interval-val').textContent = `${document.getElementById('set-interval').value} ms`;
+    document.getElementById('set-cooldown-val').textContent = `${(document.getElementById('set-cooldown').value / 1000).toFixed(1)} s`;
+    document.getElementById('set-zoom-val').textContent = `${Number(document.getElementById('set-zoom').value).toFixed(1)}×`;
+  }
+
+  /** mode: 'restart' (reopen camera) | 'retime' (loop only) | 'live' (track constraints only) */
+  function onCamSettingChange(mode) {
+    const zoomVisible = document.getElementById('set-zoom-group').style.display !== 'none';
+    QRScanner.saveSettings({
+      deviceId: document.getElementById('set-device').value,
+      facingMode: document.getElementById('set-facing').value,
+      resolution: document.getElementById('set-resolution').value,
+      symbologies: document.getElementById('set-symbologies').value,
+      engine: document.getElementById('set-engine').value,
+      scanIntervalMs: parseInt(document.getElementById('set-interval').value, 10),
+      cooldownMs: parseInt(document.getElementById('set-cooldown').value, 10),
+      zoom: zoomVisible ? Number(document.getElementById('set-zoom').value) : 0,
+      torch: document.getElementById('set-torch').checked,
+      beep: document.getElementById('set-beep').checked,
+      vibrate: document.getElementById('set-vibrate').checked,
+      mirror: document.getElementById('set-mirror').checked,
+      autoLookup: document.getElementById('set-autolookup').checked,
+    });
+    updateRangeLabels();
+
+    // Sliders fire continuously — debounce anything heavier than a constraint tweak.
+    clearTimeout(_camSettingsTimer);
+    if (mode === 'restart') {
+      _camSettingsTimer = setTimeout(() => { if (QRScanner.isRunning()) restartCamera(); }, 350);
+    } else if (mode === 'retime') {
+      _camSettingsTimer = setTimeout(() => QRScanner.applyLoopInterval(), 250);
+    } else {
+      QRScanner.applyTrackSettings();
+      paintTorchButton();
+    }
+  }
+
+  function resetCamSettings() {
+    QRScanner.resetSettings();
+    initCamSettingsUI();
+    if (QRScanner.isRunning()) restartCamera();
+    Toast.info('Camera settings restored to defaults');
+  }
+
+  // ── Scan handling ─────────────────────────────────────────────────────────
+  /** Turn a decoder's format id ("code_128", "Code 128", "QRCode") into a readable label. */
+  function formatLabel(format) {
+    const key = String(format || '').toLowerCase().replace(/[\s_-]/g, '');
+    const names = {
+      qrcode: 'QR code', code128: 'Code 128', code39: 'Code 39', code93: 'Code 93',
+      ean13: 'EAN-13', ean8: 'EAN-8', upca: 'UPC-A', upce: 'UPC-E',
+      itf: 'ITF', codabar: 'Codabar', datamatrix: 'Data Matrix', pdf417: 'PDF417',
+    };
+    return names[key] || (format ? String(format) : 'symbol');
+  }
+
+  function onCodeDetected(code, format) {
+    _lastRawScan = { value: code, format: format || '' };
+    setCamStatus(`Read ${formatLabel(format)}: ${code}`);
+    if (QRScanner.loadSettings().autoLookup) {
+      lookupCode(code, format);
+    } else {
+      renderScanAlert('warn',
+        `<strong>${escHtml(formatLabel(format))}</strong> detected: <code>${escHtml(code)}</code>`,
+        `<button class="btn btn-primary btn-sm" style="margin-top:8px" onclick="lookupLastScan()">Look Up Product</button>`);
+    }
+  }
+
+  function lookupLastScan() {
+    if (_lastRawScan) lookupCode(_lastRawScan.value, _lastRawScan.format);
+  }
+
+  function manualLookup() {
+    const input = document.getElementById('manual-code');
+    const code = input.value.trim();
+    if (!code) { input.focus(); return; }
+    QRScanner.resetLock();
+    _lastRawScan = { value: code, format: 'manual' };
+    lookupCode(code, 'manual');
+    input.value = '';
+  }
+
+  async function decodeUploadedImage(input) {
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    setCamStatus('Decoding image…');
+    try {
+      const hit = await QRScanner.decodeFile(file);
+      if (!hit) {
+        renderScanAlert('err', 'No QR code or barcode found in that image.');
+        setCamStatus('No symbol in image');
+        return;
+      }
+      QRScanner.resetLock();
+      QRScanner.feedback();
+      _lastRawScan = hit;
+      setCamStatus(`Read ${formatLabel(hit.format)}: ${hit.value}`);
+      lookupCode(hit.value, hit.format);
+    } catch (err) {
+      renderScanAlert('err', `Image decode failed: ${escHtml(err.message)}`);
+      setCamStatus('Decode failed');
+    }
+  }
+
+  async function lookupCode(code, format = '') {
+    try {
+      const data = await API.get(`/qr/lookup?code=${encodeURIComponent(code)}`);
+      if (!data.found) {
+        _lastScan = null;
+        _unlinkedPayload = { value: code, format: format || '' };
+        if (_pendingLinkTarget) { promptLinkBarcode(); return; }
+        renderScanAlert('err',
+          `<strong>Product not found.</strong><br>${escHtml(formatLabel(format))} <code>${escHtml(code)}</code> is not registered in the inventory database.`,
+          `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+             <button class="btn btn-secondary btn-sm" onclick="switchScanTab('board')">Register missing tags</button>
+             <button class="btn btn-primary btn-sm" onclick="promptLinkBarcode()">Link to a Product</button>
+           </div>`);
+        return;
+      }
+      _lastScan = data;
+      _lastScanFormat = format;
+      renderProductCard(data);
+      if (_scanMode === 'pick') matchPickListItem(data);
+    } catch (err) {
+      renderScanAlert('err', `Lookup failed: ${escHtml(err.message)}`);
+    }
+  }
+
+  // ── Linking a supplier barcode to an existing tag ─────────────────────────
+  function promptLinkBarcode() {
+    if (!_unlinkedPayload) { Toast.warning('Scan the unknown barcode first'); return; }
+    document.getElementById('scan-result').innerHTML = `
+      <div class="prod-card">
+        <div class="prod-head">
+          <span class="prod-code">${escHtml(_unlinkedPayload.value)}</span>
+          <div style="flex:1;min-width:0">
+            <div class="prod-name">Link this ${escHtml(formatLabel(_unlinkedPayload.format))}</div>
+            <div class="prod-sub">Scan or type the product's QR code to attach this barcode to it</div>
+          </div>
+        </div>
+        <div class="prod-actions">
+          <div class="form-group" style="flex:1;min-width:160px;margin:0">
+            <label class="form-label" for="link-target">Product QR code</label>
+            <input class="form-input" id="link-target" placeholder="LP-0001" value="${escHtml(_pendingLinkTarget)}"
+                   onkeydown="if(event.key==='Enter')confirmLinkBarcode()"/>
+          </div>
+          <button class="btn btn-primary" id="link-btn" onclick="confirmLinkBarcode()">Link Barcode</button>
+          <button class="btn btn-ghost" onclick="clearScanResult()">Cancel</button>
+        </div>
+      </div>`;
+    setTimeout(() => document.getElementById('link-target')?.focus(), 60);
+  }
+
+  async function confirmLinkBarcode() {
+    const target = document.getElementById('link-target').value.trim();
+    if (!target) { document.getElementById('link-target').focus(); return; }
+    if (!_unlinkedPayload) { Toast.error('Nothing to link'); return; }
+
+    const btn = document.getElementById('link-btn');
+    setLoading(btn, true, 'Linking…');
+    try {
+      await API.post(`/qr/tags/${encodeURIComponent(target)}/barcode`, {
+        barcode: _unlinkedPayload.value,
+        operator_pin: _operator ? _operator.pin : '',
+      });
+      Toast.success(`Barcode linked to ${target}`);
+      _unlinkedPayload = null;
+      _pendingLinkTarget = '';
+      QRScanner.resetLock();
+      lookupCode(target, 'manual');
+    } catch (err) {
+      setLoading(btn, false);
+      Toast.error(err.message);
+    }
+  }
+
+  /** Start the link flow from a product card: the operator scans the supplier label next. */
+  function startLinkFor(code) {
+    _pendingLinkTarget = code;
+    QRScanner.resetLock();
+    renderScanAlert('warn',
+      `<strong>Present the supplier barcode now.</strong><br>The next unrecognised symbol will be offered for linking to <code>${escHtml(code)}</code>.`,
+      `<button class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="cancelLinkFor()">Cancel</button>`);
+    if (!QRScanner.isRunning()) startCamera();
+  }
+
+  function cancelLinkFor() {
+    _pendingLinkTarget = '';
+    clearScanResult();
+  }
+
+  async function unlinkBarcode(code) {
+    confirmDialog(`Detach the linked barcode from ${code}?`, async () => {
+      try {
+        const pin = _operator ? encodeURIComponent(_operator.pin) : '';
+        await API.delete(`/qr/tags/${encodeURIComponent(code)}/barcode?operator_pin=${pin}`);
+        Toast.success('Barcode detached');
+        lookupCode(code, 'manual');
+      } catch (err) { Toast.error(err.message); }
+    });
+  }
+
+  function clearScanResult() {
+    _lastScan = null;
+    _lastScanFormat = '';
+    _unlinkedPayload = null;
+    _pendingLinkTarget = '';
+    document.getElementById('scan-result').innerHTML = '';
+  }
+
+  function renderScanAlert(kind, html, extraHtml = '') {
+    const icon = kind === 'ok'
+      ? '<polyline points="20 6 9 17 4 12"/>'
+      : '<circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/>';
+    document.getElementById('scan-result').innerHTML = `
+      <div class="scan-alert ${kind}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${icon}</svg>
+        <div>${html}${extraHtml}</div>
+      </div>`;
+  }
+
+  function renderProductCard(data) {
+    const p = data.product;
+    const stockBadge = p.stock === 0
+      ? '<span class="badge badge-danger">Out of stock</span>'
+      : p.available <= 0
+        ? '<span class="badge badge-warning">Fully reserved</span>'
+        : '<span class="badge badge-success">In stock</span>';
+
+    const history = (data.transactions || []).map(t => `
+      <div class="prod-history-row">
+        <span class="badge ${t.type === 'IN' ? 'badge-success' : 'badge-warning'}">${t.type}</span>
+        <strong>${t.type === 'IN' ? '+' : '−'}${t.quantity}</strong>
+        <span style="color:var(--text-muted)">→ ${t.qty_after}</span>
+        <span style="margin-left:auto;color:var(--text-muted)">${escHtml(t.operator_name || '—')} · ${fmtStamp(t.created_at)}</span>
+      </div>`).join('');
+
+    const actions = _scanMode === 'pick' ? `
+      <div class="prod-actions" style="font-size:.78rem;color:var(--text-secondary)">
+        Verification mode — stock is consumed once you press <strong>Finish Load</strong>, so no movement is recorded here.
+      </div>` : `
+      <div class="prod-actions">
+        <div class="qty-field form-group">
+          <label class="form-label" for="stock-qty">Quantity</label>
+          <input class="form-input" id="stock-qty" type="number" min="1" step="1" value="1"/>
+        </div>
+        <button class="btn btn-primary" id="stock-in-btn" onclick="applyStockMovement('IN')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Stock In
+        </button>
+        <button class="btn btn-accent" id="stock-out-btn" onclick="applyStockMovement('OUT')" ${p.stock <= 0 ? 'disabled' : ''}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Stock Out
+        </button>
+        <span style="margin-left:auto;align-self:center;font-size:.72rem;color:var(--text-muted)">Scanned ${escHtml(String(data.scanned_at || '').replace('T', ' '))}</span>
+      </div>`;
+
+    const matchNote = data.matched_by === 'barcode'
+      ? `<div class="prod-sub" style="color:var(--primary);font-weight:600">Matched by linked barcode ${escHtml(data.scanned || '')}</div>`
+      : _lastScanFormat && _lastScanFormat !== 'manual'
+        ? `<div class="prod-sub">Read as ${escHtml(formatLabel(_lastScanFormat))}</div>`
+        : '';
+
+    const barcodeRow = `
+      <div class="prod-barcode">
+        <img src="/qr/barcode/${encodeURIComponent(p.code)}.png?scale=1.1" alt="Barcode ${escHtml(p.code)}"
+             onerror="this.closest('.prod-barcode').querySelector('.bc-fallback').style.display='block';this.style.display='none'"/>
+        <div class="bc-fallback" style="display:none;font-size:.74rem;color:var(--text-muted)">Barcode rendering unavailable on this server.</div>
+        <div class="bc-linked">
+          ${p.barcode
+            ? `Linked barcode: <code>${escHtml(p.barcode)}</code>
+               <button class="btn btn-ghost btn-sm" onclick="unlinkBarcode('${escJs(p.code)}')">Detach</button>`
+            : `<button class="btn btn-ghost btn-sm" onclick="startLinkFor('${escJs(p.code)}')">Link a supplier barcode</button>`}
+        </div>
+      </div>`;
+
+    document.getElementById('scan-result').innerHTML = `
+      <div class="prod-card">
+        <div class="prod-head">
+          <span class="prod-code">${escHtml(p.code)}</span>
+          <div style="flex:1;min-width:0">
+            <div class="prod-name" title="${escHtml(p.label)}">${escHtml(p.label || p.roll_id)}</div>
+            <div class="prod-sub">${escHtml(p.roll_id)}${p.lot ? ' · Lot ' + escHtml(p.lot) : ''}${p.order_no ? ' · Order ' + escHtml(p.order_no) : ''}</div>
+            ${matchNote}
+          </div>
+          ${stockBadge}
+        </div>
+        ${barcodeRow}
+        <div class="prod-grid">
+          <div class="prod-cell"><div class="prod-cell-label">In Stock</div><div class="prod-cell-value big">${p.stock}</div></div>
+          <div class="prod-cell"><div class="prod-cell-label">Reserved</div><div class="prod-cell-value">${p.reserved}</div></div>
+          <div class="prod-cell"><div class="prod-cell-label">Available</div><div class="prod-cell-value">${p.available}</div></div>
+          <div class="prod-cell"><div class="prod-cell-label">Diameter</div><div class="prod-cell-value">${p.diameter_cm} cm</div></div>
+          <div class="prod-cell"><div class="prod-cell-label">Width</div><div class="prod-cell-value">${p.width_cm} cm</div></div>
+          <div class="prod-cell"><div class="prod-cell-label">Weight / Roll</div><div class="prod-cell-value">${p.weight_kg_per_roll} kg</div></div>
+          <div class="prod-cell"><div class="prod-cell-label">Total Weight</div><div class="prod-cell-value">${Fmt.number(p.total_weight_kg)} kg</div></div>
+          <div class="prod-cell"><div class="prod-cell-label">Received</div><div class="prod-cell-value">${escHtml(p.received_date || '—')}</div></div>
+        </div>
+        ${actions}
+        ${history ? `<div class="prod-history">${history}</div>` : ''}
+      </div>`;
+  }
+
+  // ── Stock movements ───────────────────────────────────────────────────────
+  async function applyStockMovement(type) {
+    if (!_lastScan || !_lastScan.product) { Toast.error('Scan a product first'); return; }
+    if (!_operator) { Toast.error('Operator session expired — sign in again'); return; }
+
+    const field = document.getElementById('stock-qty');
+    const quantity = Number(field.value);
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      Toast.error('Quantity must be a whole number greater than zero');
+      field.focus();
+      return;
+    }
+    const stock = _lastScan.product.stock;
+    if (type === 'OUT' && quantity > stock) {
+      Toast.error(`Insufficient stock — only ${stock} available`);
+      field.focus();
+      return;
+    }
+
+    const btn = document.getElementById(type === 'IN' ? 'stock-in-btn' : 'stock-out-btn');
+    setLoading(btn, true, 'Saving…');
+    try {
+      const data = await API.post('/qr/stock', {
+        code: _lastScan.product.code,
+        type,
+        quantity,
+        operator_pin: _operator.pin,
+        note: `${type === 'IN' ? 'Receipt' : 'Issue'} via QR scan`,
+      });
+      _lastScan = data;
+      renderProductCard(data);
+      Toast.success(`${type === 'IN' ? 'Stock in' : 'Stock out'} ${quantity} — new stock ${data.movement.qty_after}`);
+      if (_scanTab === 'board') loadQrMetrics();
+      if (_scanTab === 'history') loadTransactions();
+    } catch (err) {
+      setLoading(btn, false);
+      Toast.error(err.message);
+    }
+  }
+
+  // ── Pick-list verification ────────────────────────────────────────────────
+  function matchPickListItem(data) {
+    const key = normalizeRollKey(data.product.roll_id);
+    const indexes = _pickIndexByRoll.get(key) || [];
+    if (!indexes.length) {
+      renderScanAlert('err',
+        `<strong>Wrong roll.</strong><br><code>${escHtml(data.product.roll_id)}</code> is not on this container's pick list.`);
+      return;
+    }
+    const next = indexes.find(i => !_checkedItems.has(i));
+    if (next === undefined) {
+      renderScanAlert('warn',
+        `<strong>Already complete.</strong><br>All ${indexes.length} line(s) for <code>${escHtml(data.product.roll_id)}</code> are ticked off.`);
+      return;
+    }
+    toggleCheck(next);
+    const roll = _pickRolls[next];
+    const lane = roll.lane === 'L' ? 'Left' : roll.lane === 'C' ? 'Center' : roll.lane === 'R' ? 'Right' : roll.lane;
+    renderScanAlert('ok',
+      `<strong>Roll #${next + 1} confirmed.</strong><br>${escHtml(data.product.label || data.product.roll_id)} → Row ${roll.row} · ${escHtml(String(lane))} · Level ${roll.level || 1}
+       <br><span style="opacity:.8">${_checkedItems.size} of ${_pickListTotal} placed</span>`);
+    if (_checkedItems.size >= _pickListTotal) Toast.success('All rolls verified — ready to finish the load');
+  }
+
+  // ── History & dashboard ───────────────────────────────────────────────────
+  async function loadTransactions() {
+    const body = document.getElementById('tx-body');
+    try {
+      const data = await API.get('/qr/transactions?limit=150');
+      const rows = data.transactions || [];
+      if (!rows.length) {
+        body.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:20px">No stock movements recorded yet.</td></tr>';
+        return;
+      }
+      body.innerHTML = rows.map(t => `
+        <tr>
+          <td>${fmtStamp(t.created_at)}</td>
+          <td style="font-family:'Cascadia Mono',Consolas,monospace">${escHtml(t.code)}</td>
+          <td>${escHtml(t.label || t.roll_id)}</td>
+          <td><span class="badge ${t.type === 'IN' ? 'badge-success' : 'badge-warning'}">${t.type}</span></td>
+          <td><strong>${t.type === 'IN' ? '+' : '−'}${t.quantity}</strong></td>
+          <td>${t.qty_after}</td>
+          <td>${escHtml(t.operator_name || '—')}</td>
+        </tr>`).join('');
+    } catch (err) {
+      body.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--danger);padding:20px">${escHtml(err.message)}</td></tr>`;
+    }
+  }
+
+  async function loadQrMetrics() {
+    const wrap = document.getElementById('qr-kpis');
+    const untagged = document.getElementById('qr-untagged');
+    try {
+      const data = await API.get('/qr/metrics');
+      const m = data.metrics;
+      wrap.innerHTML = [
+        ['Tagged Products', m.tagged_products, 'QR codes registered'],
+        ['Units In Stock', Fmt.number(m.total_units), 'across all tagged batches'],
+        ['Out of Stock', m.out_of_stock, 'tags at zero'],
+        ['Total Weight', `${Fmt.number(m.total_weight_kg)} kg`, 'stock × weight per roll'],
+        ['Movements Today', m.transactions_today, `+${m.units_in_today} in · −${m.units_out_today} out`],
+        ['Total Movements', m.transactions_total, m.last_movement_at ? `last ${fmtStamp(m.last_movement_at)}` : 'no movement yet'],
+      ].map(([label, value, sub]) => `
+        <div class="qr-kpi">
+          <div class="qr-kpi-label">${label}</div>
+          <div class="qr-kpi-value">${value}</div>
+          <div class="qr-kpi-sub">${sub}</div>
+        </div>`).join('');
+
+      untagged.innerHTML = m.untagged_groups > 0 ? `
+        <div class="scan-alert warn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>
+          <div>
+            <strong>${m.untagged_groups} inventory batch(es) have no QR code yet.</strong><br>
+            Generate the missing labels so they can be scanned.
+            <button class="btn btn-primary btn-sm" style="margin-top:8px" id="sync-tags-btn" onclick="syncQrTags()">Generate Missing QR Codes</button>
+          </div>
+        </div>` : `
+        <div class="scan-alert ok">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+          <div>Every inventory batch has a QR code.</div>
+        </div>`;
+    } catch (err) {
+      wrap.innerHTML = `<div class="scan-alert err"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/></svg><div>${escHtml(err.message)}</div></div>`;
+      untagged.innerHTML = '';
+    }
+  }
+
+  async function syncQrTags() {
+    const btn = document.getElementById('sync-tags-btn');
+    setLoading(btn, true, 'Generating…');
+    try {
+      const data = await API.post('/qr/tags/sync', { operator_pin: _operator ? _operator.pin : '' });
+      Toast.success(`${data.created_count} new QR code(s) — ${data.total_tags} total`);
+      loadQrMetrics();
+    } catch (err) {
+      setLoading(btn, false);
+      Toast.error(err.message);
+    }
+  }
+
+  /** Safe for a single-quoted JS string that itself lives in a double-quoted HTML attribute. */
+  function escJs(value) {
+    return String(value ?? '')
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;');
+  }
+
+  // ── Keyboard ──────────────────────────────────────────────────────────────
   document.addEventListener('keydown', e => {
+    if (document.getElementById('scan-overlay').classList.contains('open')) {
+      if (e.key === 'Escape') closeScanner();
+      return;
+    }
     if(document.getElementById('pin-screen').style.display==='none') return;
     if(e.key>='0'&&e.key<='9') pinKey(e.key);
     else if(e.key==='Backspace') pinDel();

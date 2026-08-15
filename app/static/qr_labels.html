@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>QR &amp; Barcode Labels — LoadPlanner Pro</title>
+  <link rel="stylesheet" href="/css/style.css"/>
+  <style>
+    .label-grid { display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px; }
+    .label-card { border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface);padding:14px;text-align:center;break-inside:avoid; }
+    .label-card .qr-img { width:100%;max-width:150px;aspect-ratio:1;image-rendering:pixelated;background:white;border-radius:var(--r-sm); }
+    .label-card .bc-img { width:100%;max-width:170px;max-height:56px;object-fit:contain;background:white;margin-top:6px; }
+    .label-linked { font-size:.68rem;color:var(--text-muted);margin-top:4px;font-family:'Cascadia Mono',Consolas,monospace; }
+    .label-code { font-family:'Cascadia Mono',Consolas,monospace;font-size:.9rem;font-weight:700;color:var(--text);margin-top:8px;letter-spacing:.03em; }
+    .label-name { font-size:.76rem;color:var(--text-secondary);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+    .label-meta { font-size:.7rem;color:var(--text-muted);margin-top:3px; }
+    .label-stock { margin-top:7px; }
+    .toolbar { display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px; }
+    .toolbar .form-input { max-width:260px;margin:0; }
+
+    @media print {
+      .sidebar, .topbar, .toolbar, .no-print { display:none !important; }
+      .main-content { margin-left:0 !important; }
+      .page-content { padding:0 !important;animation:none !important; }
+      body { background:white; }
+      .label-grid { grid-template-columns:repeat(4,1fr);gap:10px; }
+      .label-card { border:1px dashed #94a3b8;box-shadow:none; }
+    }
+  </style>
+</head>
+<body>
+<div class="app-shell" id="app-shell">
+  <div class="main-content">
+    <header class="topbar">
+      <div>
+        <div class="topbar-title">QR &amp; Barcode Labels</div>
+        <div class="topbar-sub">Printable roll tags for the operator scanner</div>
+      </div>
+      <div class="topbar-actions">
+        <span style="font-size:.82rem;color:var(--text-muted)" id="topbar-user"></span>
+      </div>
+    </header>
+    <main class="page-content">
+
+      <div class="alert alert-info no-print" style="margin-bottom:16px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>
+        Each label carries only its short code — as a QR code and as a Code 128 barcode with the same value, so a phone camera and a handheld laser gun both resolve to the same row. The description, dimensions and stock stay in the database, so a label never needs reprinting when the data changes. Print these, tape them on the rolls, then scan them from <a href="/operator">Operator Station → Scan QR</a>.
+      </div>
+
+      <div class="toolbar">
+        <input class="form-input" id="label-search" placeholder="Filter by code, product, lot or order…" oninput="renderLabels()"/>
+        <label style="display:flex;align-items:center;gap:6px;font-size:.82rem;color:var(--text-secondary);cursor:pointer">
+          <input type="checkbox" id="only-in-stock" onchange="renderLabels()" style="width:15px;height:15px;accent-color:var(--primary)"/> In stock only
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:.82rem;color:var(--text-secondary);cursor:pointer">
+          <input type="checkbox" id="show-barcode" checked onchange="renderLabels()" style="width:15px;height:15px;accent-color:var(--primary)"/> Include barcode
+        </label>
+        <button class="btn btn-primary btn-sm" id="sync-btn" onclick="syncTags()">Generate Missing Codes</button>
+        <button class="btn btn-secondary btn-sm" id="export-btn" onclick="exportPngs()">Export PNGs to qr_codes/</button>
+        <button class="btn btn-secondary btn-sm" onclick="window.print()">Print Sheet</button>
+        <span style="margin-left:auto;font-size:.8rem;color:var(--text-muted)" id="label-count"></span>
+      </div>
+
+      <div id="labels-wrap">
+        <div class="empty-state"><div class="empty-state-sub">Loading…</div></div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+  let _tags = [];
+
+  document.addEventListener('DOMContentLoaded', () => {
+    initPage('qr');
+    loadTags();
+  });
+
+  async function loadTags() {
+    const wrap = document.getElementById('labels-wrap');
+    try {
+      const data = await API.get('/qr/tags?limit=2000');
+      _tags = data.tags || [];
+      if (!data.generation_available) {
+        wrap.innerHTML = `<div class="alert alert-warning">${escHtml(data.generation_message)}</div>`;
+        return;
+      }
+      if (!data.barcode_available) {
+        const box = document.getElementById('show-barcode');
+        box.checked = false;
+        box.disabled = true;
+        box.parentElement.title = data.barcode_message;
+      }
+      renderLabels();
+    } catch (err) {
+      wrap.innerHTML = `<div class="alert alert-danger">Failed to load QR tags: ${escHtml(err.message)}</div>`;
+    }
+  }
+
+  function renderLabels() {
+    const wrap = document.getElementById('labels-wrap');
+    const query = document.getElementById('label-search').value.trim().toLowerCase();
+    const onlyStock = document.getElementById('only-in-stock').checked;
+
+    const rows = _tags.filter(t => {
+      if (onlyStock && !t.stock) return false;
+      if (!query) return true;
+      return [t.code, t.label, t.roll_id, t.lot, t.order_no]
+        .some(v => String(v || '').toLowerCase().includes(query));
+    });
+
+    document.getElementById('label-count').textContent =
+      `${rows.length} of ${_tags.length} label(s)`;
+
+    if (!rows.length) {
+      wrap.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-state-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/></svg>
+          </div>
+          <div class="empty-state-title">${_tags.length ? 'No label matches that filter' : 'No QR labels yet'}</div>
+          <div class="empty-state-sub">${_tags.length ? 'Clear the filter to see the rest.' : 'Press “Generate Missing Codes” to mint one label per inventory batch.'}</div>
+        </div>`;
+      return;
+    }
+
+    const showBarcode = document.getElementById('show-barcode').checked;
+
+    wrap.innerHTML = `<div class="label-grid">${rows.map(t => `
+      <div class="label-card">
+        <img class="qr-img" src="/qr/image/${encodeURIComponent(t.code)}.png?scale=6" alt="QR ${escHtml(t.code)}" loading="lazy"/>
+        <div class="label-code">${escHtml(t.code)}</div>
+        ${showBarcode ? `<img class="bc-img" src="/qr/barcode/${encodeURIComponent(t.code)}.png?scale=1"
+              alt="Barcode ${escHtml(t.code)}" loading="lazy" onerror="this.style.display='none'"/>` : ''}
+        <div class="label-name" title="${escHtml(t.label)}">${escHtml(t.label || t.roll_id)}</div>
+        <div class="label-meta">${t.lot ? 'Lot ' + escHtml(t.lot) : '—'}${t.order_no ? ' · Ord ' + escHtml(t.order_no) : ''}</div>
+        <div class="label-meta">Ø${t.diameter_cm}cm · ${t.width_cm}cm · ${t.weight_kg_per_roll}kg</div>
+        ${t.barcode ? `<div class="label-linked">linked: ${escHtml(t.barcode)}</div>` : ''}
+        <div class="label-stock">
+          <span class="badge ${t.stock > 0 ? 'badge-success' : 'badge-danger'}">${t.stock} in stock</span>
+        </div>
+      </div>`).join('')}</div>`;
+  }
+
+  async function syncTags() {
+    const btn = document.getElementById('sync-btn');
+    setLoading(btn, true, 'Generating…');
+    try {
+      const data = await API.post('/qr/tags/sync', {});
+      Toast.success(`${data.created_count} new code(s) — ${data.total_tags} total`);
+      await loadTags();
+    } catch (err) {
+      Toast.error(err.message);
+    } finally {
+      setLoading(btn, false, 'Generate Missing Codes');
+    }
+  }
+
+  async function exportPngs() {
+    const btn = document.getElementById('export-btn');
+    setLoading(btn, true, 'Exporting…');
+    try {
+      const data = await API.post('/qr/export', { scale: 10 });
+      Toast.success(`${data.written} PNG file(s) written to ${data.directory}`);
+    } catch (err) {
+      Toast.error(err.message);
+    } finally {
+      setLoading(btn, false, 'Export PNGs to qr_codes/');
+    }
+  }
+
+  function escHtml(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+</script>
+</body>
+</html>

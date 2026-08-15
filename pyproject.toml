@@ -1,3 +1,7 @@
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+
+# The FastAPI instance Vercel should serve.
+[tool.vercel]
+entrypoint = "app.main:app"

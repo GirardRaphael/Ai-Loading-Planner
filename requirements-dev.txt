@@ -1,0 +1,11 @@
+# Local development. Install both files:
+#   pip install -r requirements.txt -r requirements-dev.txt
+
+uvicorn          # local server; Vercel supplies its own ASGI host
+pytest
+httpx            # FastAPI TestClient
+
+# .xls inventory import (core/inventory_loader.py). Imported lazily by
+# /import_inventory_xls, so the app runs fine without these installed.
+pandas
+xlrd

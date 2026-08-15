@@ -16,6 +16,13 @@ env/
 data/loading_planner.db
 data/converted_csv/
 
+# Generated label images and scanner frame captures
+qr_codes/
+.qr_debug/
+
+# Vercel
+.vercel/
+
 # XLS inventory files (may contain sensitive data)
 *.xls
 *.xlsx

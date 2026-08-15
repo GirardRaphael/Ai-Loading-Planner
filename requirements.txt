@@ -1,7 +1,19 @@
+# Runtime dependencies — this is what Vercel installs into the serverless bundle.
+# Anything only needed for local development or the .xls importer lives in
+# requirements-dev.txt, so the deployed function stays under the size limit.
+
 fastapi
-uvicorn
 pydantic
-pandas
-xlrd
-pytest
 python-multipart
+
+# Smart Inventory QR — label rendering
+qrcode
+pillow
+python-barcode
+
+# Smart Inventory QR — camera frame decoding
+# zxing-cpp reads QR codes and every 1D symbology; opencv supplies the image
+# preprocessing (and a QR-only fallback). headless = no GUI libs, far smaller.
+zxing-cpp
+opencv-python-headless
+numpy
